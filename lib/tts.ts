@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { member } from "./cast";
 import { mixDialogue, rms, type Clip } from "./mix";
@@ -283,6 +284,21 @@ function encodeMp3(samples: Float32Array, sampleRate: number, title: string, com
   });
 }
 
+export async function resolveAudioDir(): Promise<string> {
+  const preferred = path.join(process.cwd(), "data", "audio");
+  try {
+    await mkdir(preferred, { recursive: true });
+    const probe = path.join(preferred, ".write-probe");
+    await writeFile(probe, "ok");
+    await rm(probe, { force: true });
+    return preferred;
+  } catch {
+    const fallback = path.join(tmpdir(), "lubian-audio");
+    await mkdir(fallback, { recursive: true });
+    return fallback;
+  }
+}
+
 export async function writeEpisode(options: {
   id: string;
   samples: Float32Array;
@@ -290,8 +306,7 @@ export async function writeEpisode(options: {
   title: string;
   lang: Lang;
 }): Promise<{ file: string; ext: "mp3" | "wav" }> {
-  const dir = path.join(process.cwd(), "data", "audio");
-  await mkdir(dir, { recursive: true });
+  const dir = await resolveAudioDir();
   const comment =
     options.lang === "zh"
       ? "Speech synthesized locally with open-source Kokoro 82M v1.1. Not a recording of a real person. Dialogue by Qwen3-4B-Instruct-2507."

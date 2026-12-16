@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { castFor, SCRIPT_ENGINE, voiceLabel } from "./cast";
 import { ensureModels, ggufPath } from "./models";
@@ -249,7 +250,12 @@ export function audioPathFor(id: string): { file: string; ext: "mp3" | "wav"; ti
   if (!job?.audioPath || job.status !== "done") return null;
   const ext = job.audioExt;
   if (!ext) return null;
-  const expected = path.join(process.cwd(), "data", "audio", `${id}.${ext}`);
-  if (path.resolve(job.audioPath) !== path.resolve(expected)) return null;
-  return { file: expected, ext, title: job.title || "炉边" };
+  const name = `${id}.${ext}`;
+  const allowed = [
+    path.resolve(process.cwd(), "data", "audio", name),
+    path.resolve(tmpdir(), "lubian-audio", name),
+  ];
+  const actual = path.resolve(job.audioPath);
+  if (!allowed.includes(actual)) return null;
+  return { file: actual, ext, title: job.title || "炉边" };
 }
