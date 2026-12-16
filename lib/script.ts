@@ -6,6 +6,7 @@ import {
   detectLanguage,
   ending,
   excerpt,
+  sameOpening,
   windowExcerpt,
   normalizeTurns,
   readTitle,
@@ -520,7 +521,7 @@ async function writeLong(options: {
       const parsed = parseJson(raw);
       const seen = new Set(turns.map((turn) => turn.text));
       return normalizeTurns(parsed, options.speakers)
-        .filter((turn) => !seen.has(turn.text))
+        .filter((turn) => !seen.has(turn.text) && !turns.some((previous) => sameOpening(previous.text, turn.text)))
         .slice(0, partPlan.maxTurns);
     };
     let piece: ScriptTurn[] = [];

@@ -1,6 +1,6 @@
 import { chapterBudget, parseMinutes, planFor, shortfall, usesChapters } from "../lib/plan.ts";
 import { estimateSpeechSeconds } from "../lib/speech.ts";
-import { articleTitle, windowExcerpt } from "../lib/text.ts";
+import { articleTitle, sameOpening, windowExcerpt } from "../lib/text.ts";
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -49,5 +49,9 @@ check(
 );
 check(articleTitle("<title>播客 - 维基百科，自由的百科全书</title>") === "播客", "wikipedia suffix is dropped");
 check(articleTitle("<title></title><p>没有标题</p>") === "", "missing title stays empty");
+
+check(sameOpening("先别急着说已经懂了这件事的含义，后面再说。", "先别急着说已经懂了这件事的含义，换个例子。"), "shared openings count as repeats");
+check(!sameOpening("不是。", "不是这个意思。"), "a short reaction is not treated as a repeat");
+check(!sameOpening("我听着有点沉。", "可是名单还在。"), "different openings both stay");
 
 console.log("duration checks ok");

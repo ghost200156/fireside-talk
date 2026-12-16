@@ -206,6 +206,12 @@ export function articleTitle(html: string): string {
     .slice(0, 80);
 }
 
+export function sameOpening(a: string, b: string): boolean {
+  const left = a.replace(/\s/g, "").slice(0, 16);
+  const right = b.replace(/\s/g, "").slice(0, 16);
+  return left.length >= 8 && left === right;
+}
+
 export function excerpt(text: string, amount: number): string {
   const trimmed = text.trim();
   if (trimmed.length <= amount) return trimmed;
