@@ -15,6 +15,26 @@ const STORAGE_KEY = "lubian-engine";
 const CAST_KEY = "lubian-cast";
 const HOST_KEY = "lubian-host";
 const PREF_KEY = "lubian-pref";
+const DISMISS_KEY = "lubian-dismissed";
+
+function dismissedIds(): string[] {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(DISMISS_KEY) || "[]") as unknown;
+    return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberDismissed(id: string) {
+  const ids = dismissedIds().filter((item) => item !== id);
+  ids.push(id);
+  window.localStorage.setItem(DISMISS_KEY, JSON.stringify(ids.slice(-24)));
+}
+
+function isDismissed(id: string) {
+  return dismissedIds().includes(id);
+}
 
 type Choice = { id: SpeakerId; name: string; role: string; habit: string; voice: string; speed: number };
 
@@ -366,12 +386,12 @@ export default function Studio() {
   }, [browsing, job]);
 
   useEffect(() => {
-    if (!job || job.status !== "done" || !job.audioExt || savedIds.current.has(job.id)) return;
+    if (!job || job.status !== "done" || !job.audioExt || savedIds.current.has(job.id) || isDismissed(job.id)) return;
     savedIds.current.add(job.id);
     const snapshot = job;
     fetch(`/api/jobs/${snapshot.id}/audio`)
       .then(async (response) => {
-        if (!response.ok) return;
+        if (!response.ok || isDismissed(snapshot.id)) return;
         await saveEpisode(
           {
             id: snapshot.id,
@@ -521,6 +541,7 @@ export default function Studio() {
   }
 
   async function forgetSaved(id: string) {
+    rememberDismissed(id);
     await forgetEpisode(id).catch(() => undefined);
     if (library?.id === id) {
       setBrowsing(false);
