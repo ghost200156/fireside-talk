@@ -645,6 +645,84 @@ h1 {
   to { left: 110%; }
 }
 
+.people-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.people {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.person {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--line);
+}
+
+.person label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.person input, .person select, .line-edit textarea {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.6;
+  padding: 4px 0;
+}
+
+.line-edit textarea {
+  color: var(--paper);
+  border-bottom-color: rgba(244, 239, 228, 0.2);
+  resize: vertical;
+  min-height: 52px;
+}
+
+.script.editing li { cursor: text; }
+
+.rates {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rates button {
+  border: 0;
+  background: transparent;
+  color: rgba(244, 239, 228, 0.45);
+  font-size: 12px;
+  padding: 2px 0;
+}
+
+.rates button.on { color: var(--amber); }
+
+.shelf { margin-top: 18px; }
+.tickets { display: flex; flex-wrap: wrap; gap: 8px; }
+.ticket {
+  text-align: left;
+  border: 1px solid rgba(244, 239, 228, 0.16);
+  background: transparent;
+  color: var(--paper);
+  padding: 8px 10px;
+  min-width: 140px;
+}
+.ticket strong, .ticket small { display: block; }
+.ticket small { color: rgba(244, 239, 228, 0.5); margin-top: 2px; }
+.ticket.on { border-color: var(--amber); }
+
 @media (max-width: 880px) {
   .wrap { width: min(100% - 32px, 1180px); padding-top: 28px; }
   .mast, .stage, .sheet-foot, .footer { grid-template-columns: 1fr; display: grid; }

@@ -2,12 +2,12 @@ import { spawn } from "node:child_process";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { CAST, member } from "./cast";
+import { member } from "./cast";
 import { mixDialogue, rms, type Clip } from "./mix";
 import { voiceDir, zipvoicePaths } from "./models";
 import { openAiVoices, remoteSpeech } from "./remote";
 import { cleanSpeech, splitSpeech } from "./text";
-import type { EngineConfig, Lang, ScriptTurn, ViewTurn } from "./types";
+import type { CastMember, EngineConfig, Lang, ScriptTurn, ViewTurn } from "./types";
 
 type Voice = { sid: number; speed: number };
 
@@ -97,14 +97,14 @@ async function getTts(dir: string, kind: "kokoro" | "zipvoice", lang: Lang): Pro
   return { sherpa, tts: cached.tts };
 }
 
-function speak(sherpa: SherpaModule, tts: SherpaTts, text: string, voice: Voice) {
+function speak(sherpa: SherpaModule, tts: SherpaTts, text: string, voice: Voice, silenceScale = 0.2) {
   const speed = voice.speed;
   try {
     if (sherpa.GenerationConfig) {
       const generationConfig = new sherpa.GenerationConfig({
         sid: voice.sid,
         speed,
-        silenceScale: 0.22,
+        silenceScale,
       });
       return tts.generate({ text, generationConfig });
     }
@@ -146,7 +146,14 @@ function joinPieces(pieces: Float32Array[], sampleRate: number): Float32Array {
   return merged;
 }
 
-const MAX_AUDIO_SECONDS = 12 * 60;
+const MAX_AUDIO_SECONDS = 46 * 60;
+
+function deliverySpeed(base: number, text: string, pause: ScriptTurn["pause"]): number {
+  let speed = base;
+  if (pause === "think" || /[?？]/.test(text)) speed *= 0.95;
+  if (pause === "tight" || text.trim().length <= 10) speed *= 1.06;
+  return Math.round(Math.min(1.14, Math.max(0.84, speed)) * 100) / 100;
+}
 
 async function speakZip(
   sherpa: SherpaModule,
@@ -185,6 +192,7 @@ export async function synthesizeDialogue(options: {
   modelDir: string;
   lang: Lang;
   turns: ScriptTurn[];
+  cast?: CastMember[];
   engine: EngineConfig["voice"];
   onLine: (index: number, total: number, name: string) => void;
 }): Promise<{ turns: ViewTurn[]; samples: Float32Array; sampleRate: number; peaks: number[]; duration: number; warning: string }> {
@@ -201,15 +209,17 @@ export async function synthesizeDialogue(options: {
   let voiced = 0;
   for (let index = 0; index < options.turns.length; index += 1) {
     if (voiced > MAX_AUDIO_SECONDS) {
-      warning = "声音已经接近 12 分钟，后面的话这一集先不说了。";
+      warning = "声音已经接近 46 分钟，后面的话这一集先不说了。这不是把时长偷偷截短。";
       break;
     }
     const turn = options.turns[index];
-    const person = member(turn.speaker);
+    const person = options.cast?.find((item) => item.id === turn.speaker) ?? member(turn.speaker);
     options.onLine(index + 1, options.turns.length, person.name);
     const pieces = splitSpeech(cleanSpeech(turn.text, options.lang), options.lang).filter(Boolean);
     if (!pieces.length) continue;
     const voice: Voice = options.lang === "zh" ? person.zh : person.en;
+    const paced: Voice = { sid: voice.sid, speed: deliverySpeed(voice.speed, turn.text, turn.pause) };
+    const silence = turn.pause === "think" ? 0.28 : turn.pause === "tight" ? 0.16 : 0.2;
     const spoken: Float32Array[] = [];
     let sampleRate = 24000;
     for (const piece of pieces) {
@@ -223,11 +233,11 @@ export async function synthesizeDialogue(options: {
             local.tts,
             options.modelDir,
             piece,
-            voice,
-            Math.max(0, CAST.findIndex((item) => item.id === person.id)),
+            paced,
+            Math.max(0, (options.cast ?? []).findIndex((item) => item.id === person.id)),
           );
         } else if (local) {
-          const generated = speak(local.sherpa, local.tts, piece, voice);
+          const generated = speak(local.sherpa, local.tts, piece, paced, silence);
           audio = { samples: Float32Array.from(generated.samples), sampleRate: generated.sampleRate || 24000 };
         } else {
           throw new Error("没有可用的声音模型。");
@@ -240,7 +250,7 @@ export async function synthesizeDialogue(options: {
         }
         const simpler = piece.replace(/[^\u4e00-\u9fffa-zA-Z0-9，。！？、,.!?' ]/g, "");
         try {
-          const generated = speak(local!.sherpa, local!.tts, simpler || piece, voice);
+          const generated = speak(local!.sherpa, local!.tts, simpler || piece, paced, silence);
           audio = { samples: Float32Array.from(generated.samples), sampleRate: generated.sampleRate || 24000 };
         } catch {
           throw new Error(
@@ -268,7 +278,7 @@ export async function synthesizeDialogue(options: {
   const mixed = mixDialogue(clips);
   if (rms(mixed.samples) < 0.01) throw new Error("混音结果几乎是静音。");
   const turns: ViewTurn[] = kept.map((turn, index) => {
-    const person = member(turn.speaker);
+    const person = options.cast?.find((item) => item.id === turn.speaker) ?? member(turn.speaker);
     const span = mixed.spans[index];
     return {
       speaker: turn.speaker,

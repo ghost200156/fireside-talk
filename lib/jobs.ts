@@ -2,12 +2,13 @@ import { randomUUID } from "node:crypto";
 import { rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { castFor, member, scriptLabel, voiceLabel, voiceNote } from "./cast";
+import { member, scriptLabel, voiceLabel, voiceNote } from "./cast";
 import { ggufPath, prepareModels } from "./models";
-import { writeScript } from "./script";
+import { shortfall } from "./plan";
+import { rewriteLine, writeScript } from "./script";
 import { cleanArticle, detectLanguage } from "./text";
 import { releaseVoices, synthesizeDialogue, writeEpisode } from "./tts";
-import type { EngineConfig, JobView, Lang, Minutes, SeatCount, ViewTurn } from "./types";
+import type { CastMember, EngineConfig, JobView, Lang, Minutes, Pause, SeatCount, SpeakerId, ViewTurn } from "./types";
 import type { ScriptTurn } from "./types";
 
 type Job = {
@@ -19,6 +20,8 @@ type Job = {
   speakers: SeatCount;
   minutes: Minutes;
   engine: EngineConfig;
+  cast: CastMember[];
+  script: ScriptTurn[];
   title: string;
   language: Lang;
   turns: ViewTurn[];
@@ -42,9 +45,9 @@ const store: Store = ((globalThis as { __lubian?: Store }).__lubian ??= {
   active: false,
 });
 
-function previewTurns(turns: ScriptTurn[]): ViewTurn[] {
+function previewTurns(turns: ScriptTurn[], cast: CastMember[]): ViewTurn[] {
   return turns.map((turn) => {
-    const person = member(turn.speaker);
+    const person = cast.find((item) => item.id === turn.speaker) ?? member(turn.speaker);
     return {
       speaker: turn.speaker,
       name: person.name,
@@ -70,7 +73,7 @@ export function toView(job: Job): JobView {
     minutes: job.minutes,
     title: job.title,
     language: job.language,
-    cast: castFor(job.speakers),
+    cast: job.cast,
     turns: job.turns,
     speakingIndex: job.speakingIndex,
     duration: job.duration,
@@ -95,6 +98,32 @@ export function isBusy(): boolean {
 
 function patch(job: Job, partial: Partial<Job>) {
   Object.assign(job, partial);
+}
+
+function releaseSecrets(job: Job) {
+  job.article = "";
+  job.engine.script.apiKey = "";
+  job.engine.voice.apiKey = "";
+}
+
+function readTurns(raw: unknown, cast: CastMember[]): ScriptTurn[] | null {
+  if (!Array.isArray(raw)) return null;
+  const allowed = new Set(cast.map((person) => person.id));
+  const turns: ScriptTurn[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as { speaker?: unknown; text?: unknown };
+    const speaker = String(row.speaker ?? "") as SpeakerId;
+    const text = String(row.text ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 180);
+    if (!allowed.has(speaker) || text.length < 1) continue;
+    const pause: Pause = /[?？]/.test(text) ? "think" : text.length <= 12 ? "tight" : "beat";
+    turns.push({ speaker, text, pause, barge: false });
+  }
+  if (turns.length < 4 || turns.length > 220) return null;
+  return turns;
 }
 
 async function sweep() {
@@ -136,6 +165,7 @@ async function run(job: Job) {
       modelPath: job.engine.script.provider === "local" ? ggufPath(dir) : null,
       article,
       speakers: job.speakers,
+      cast: job.cast,
       minutes: job.minutes,
       engine: job.engine,
       onProgress: (progress) => {
@@ -144,7 +174,7 @@ async function run(job: Job) {
           detail: progress.detail,
           progress: progress.progress,
           title: progress.title ?? job.title,
-          turns: progress.turns ? previewTurns(progress.turns) : job.turns,
+          turns: progress.turns ? previewTurns(progress.turns, job.cast) : job.turns,
           note: progress.note ?? job.note,
           language: job.language,
         });
@@ -155,69 +185,19 @@ async function run(job: Job) {
       language: script.language,
       note: script.note,
       warning: script.warning,
+      script: script.turns,
       engineVoice: voiceLabel(script.language, job.engine.voice.provider),
-      turns: previewTurns(script.turns),
-      stage: "出声",
-      detail: "对谈稿好了。先把文稿模型让开，再请声音模型。",
-      progress: 0.48,
-    });
-    const voiceDirReady = await prepareModels({
-      needScript: false,
-      voice: job.engine.voice.provider === "openai" ? "none" : job.engine.voice.provider === "zipvoice" && script.language === "en" ? "kokoro" : voiceKind,
-      lang: script.language,
-      onProgress: (ratio, label) => {
-        patch(job, {
-          stage: "出声",
-          detail: ratio >= 1 ? "声音模型已经在本地。" : `正在准备${label}… ${Math.round(ratio * 100)}%`,
-          progress: 0.48 + ratio * 0.04,
-        });
-      },
-    });
-    const spoken = await synthesizeDialogue({
-      modelDir: voiceDirReady,
-      lang: script.language,
-      turns: script.turns,
-      engine: job.engine.voice,
-      onLine: (index, total, name) => {
-        patch(job, {
-          stage: "出声",
-          speakingIndex: index - 1,
-          detail: `正在合成 ${name} 的声音 · ${index}/${total}`,
-          progress: 0.52 + (index / total) * 0.38,
-        });
-      },
-    });
-    patch(job, { stage: "混音", detail: "在把停顿和接话拼成一集…", progress: 0.93, speakingIndex: null });
-    const episode = await writeEpisode({
-      id: job.id,
-      samples: spoken.samples,
-      sampleRate: spoken.sampleRate,
-      title: script.title,
-      lang: script.language,
-    });
-    const info = await stat(episode.file);
-    if (info.size < 1000) throw new Error("音频文件是空的。");
-    const target = job.minutes * 60;
-    const lengthNote =
-      spoken.duration < target * 0.45
-        ? `这一集大约 ${Math.max(1, Math.round(spoken.duration))} 秒，比目标的 ${job.minutes} 分钟短。本地小模型有时写不满。`
-        : "";
-    patch(job, {
-      status: "done",
-      stage: "完成",
-      detail: episode.ext === "mp3" ? "可以听，也可以下载。" : "可以听，也可以下载。这一集是 WAV，因为本机没有 mp3 编码器。",
-      progress: 1,
-      turns: spoken.turns,
-      duration: spoken.duration,
-      peaks: spoken.peaks,
-      audioExt: episode.ext,
-      audioPath: episode.file,
-      warning: [script.warning, spoken.warning, lengthNote].filter(Boolean).join(" "),
+      turns: previewTurns(script.turns, job.cast),
+      status: "draft",
+      stage: "改稿",
+      detail:
+        job.minutes >= 30
+          ? "半小时的稿子分段写好了。可以改句子，再让他们开口。出声会按真实时长再量一次。"
+          : "稿子写好了。可以改一句，也可以直接让他们开口。",
+      progress: 0.5,
       speakingIndex: null,
     });
-    console.log(
-      `[lubian] done id=${job.id} turns=${spoken.turns.length} seconds=${spoken.duration.toFixed(1)} bytes=${info.size} ext=${episode.ext}`,
-    );
+    console.log(`[lubian] draft id=${job.id} turns=${script.turns.length} minutes=${job.minutes}`);
   } catch (error) {
     const message = error instanceof Error ? error.message : "生成失败了。";
     console.log(`[lubian] error id=${job.id} ${message}`);
@@ -228,15 +208,159 @@ async function run(job: Job) {
       error: message,
       progress: job.progress,
     });
+    releaseSecrets(job);
   } finally {
     store.active = false;
-    job.article = "";
-    job.engine.script.apiKey = "";
-    job.engine.voice.apiKey = "";
   }
 }
 
-export function startJob(article: string, speakers: SeatCount, minutes: Minutes, engine: EngineConfig): { job: Job; error?: string } {
+async function speak(job: Job) {
+  const voiceKind = job.engine.voice.provider === "openai" ? "none" : job.engine.voice.provider === "zipvoice" ? "zipvoice" : "kokoro";
+  try {
+    patch(job, {
+      status: "running",
+      stage: "出声",
+      detail: "稿子定了。先把文稿模型让开，再请声音模型。",
+      progress: 0.52,
+      error: "",
+    });
+    await releaseVoices();
+    const voiceDirReady = await prepareModels({
+      needScript: false,
+      voice: job.engine.voice.provider === "openai" ? "none" : job.engine.voice.provider === "zipvoice" && job.language === "en" ? "kokoro" : voiceKind,
+      lang: job.language,
+      onProgress: (ratio, label) => {
+        patch(job, {
+          stage: "出声",
+          detail: ratio >= 1 ? "声音模型已经在本地。" : `正在准备${label}… ${Math.round(ratio * 100)}%`,
+          progress: 0.52 + ratio * 0.04,
+        });
+      },
+    });
+    const spoken = await synthesizeDialogue({
+      modelDir: voiceDirReady,
+      lang: job.language,
+      turns: job.script,
+      cast: job.cast,
+      engine: job.engine.voice,
+      onLine: (index, total, name) => {
+        patch(job, {
+          stage: "出声",
+          speakingIndex: index - 1,
+          detail: `正在合成 ${name} 的声音 · ${index}/${total}`,
+          progress: 0.56 + (index / total) * 0.34,
+        });
+      },
+    });
+    patch(job, { stage: "出声", detail: "在把停顿和接话拼成一集…", progress: 0.93, speakingIndex: null });
+    if (job.audioPath) await rm(job.audioPath, { force: true });
+    const episode = await writeEpisode({
+      id: job.id,
+      samples: spoken.samples,
+      sampleRate: spoken.sampleRate,
+      title: job.title,
+      lang: job.language,
+    });
+    const info = await stat(episode.file);
+    if (info.size < 1000) throw new Error("音频文件是空的。");
+    const lengthNote = shortfall(spoken.duration, job.minutes);
+    patch(job, {
+      status: "done",
+      stage: "完成",
+      detail: lengthNote
+        ? `${lengthNote} 声音可以听，也可以下载。`
+        : episode.ext === "mp3"
+          ? "可以听，也可以下载。"
+          : "可以听，也可以下载。这一集是 WAV，因为本机没有 mp3 编码器。",
+      progress: 1,
+      turns: spoken.turns,
+      duration: spoken.duration,
+      peaks: spoken.peaks,
+      audioExt: episode.ext,
+      audioPath: episode.file,
+      warning: [job.warning, spoken.warning, lengthNote].filter(Boolean).join(" "),
+      speakingIndex: null,
+    });
+    console.log(`[lubian] done id=${job.id} turns=${spoken.turns.length} seconds=${spoken.duration.toFixed(1)} bytes=${info.size} ext=${episode.ext}`);
+    releaseSecrets(job);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "出声失败了。";
+    console.log(`[lubian] error id=${job.id} ${message}`);
+    patch(job, {
+      status: "draft",
+      stage: "改稿",
+      detail: message,
+      error: message,
+      progress: 0.5,
+      speakingIndex: null,
+    });
+  } finally {
+    store.active = false;
+  }
+}
+
+export function speakJob(id: string, rawTurns: unknown): { job?: Job; error?: string } {
+  if (store.active) return { error: "这一桌还在谈。等这一集结束，再开始下一集。" };
+  const job = store.jobs.get(id);
+  if (!job || (job.status !== "draft" && job.status !== "done")) return { error: "稿子还没写好，或者这一集已经不在了。" };
+  const script = readTurns(rawTurns, job.cast) ?? job.script;
+  if (!script?.length) return { error: "没有可以开口的句子。" };
+  job.script = script;
+  job.turns = previewTurns(script, job.cast);
+  job.audioExt = null;
+  job.duration = 0;
+  job.peaks = [];
+  store.active = true;
+  void speak(job);
+  return { job };
+}
+
+export function rewriteJob(id: string, index: number, rawTurns: unknown): { job?: Job; error?: string } {
+  if (store.active) return { error: "这一桌还在谈。等这一集结束，再开始下一集。" };
+  const job = store.jobs.get(id);
+  if (!job || job.status !== "draft") return { error: "现在不能改这一句。稿子写好之后再重写。" };
+  const script = readTurns(rawTurns, job.cast) ?? job.script;
+  if (!script || index < 0 || index >= script.length) return { error: "没有这一句。" };
+  job.script = script;
+  store.active = true;
+  patch(job, { status: "running", stage: "对谈", detail: `正在重写 ${job.cast.find((person) => person.id === script[index].speaker)?.name || ""} 的这句…`, progress: 0.42 });
+  void (async () => {
+    try {
+      const text = await rewriteLine({
+        modelPath: job.engine.script.provider === "local" ? ggufPath(await prepareModels({ needScript: true, voice: "none", lang: job.language, onProgress: () => undefined })) : null,
+        engine: job.engine,
+        article: job.article,
+        cast: job.cast,
+        turns: job.script,
+        index,
+      });
+      job.script[index] = { ...job.script[index], text };
+      patch(job, {
+        status: "draft",
+        stage: "改稿",
+        turns: previewTurns(job.script, job.cast),
+        detail: "这一句换过了。可以再改，也可以让他们开口。",
+        progress: 0.5,
+        error: "",
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "这一句没有重写出来。";
+      patch(job, {
+        status: "draft",
+        stage: "改稿",
+        turns: previewTurns(job.script, job.cast),
+        detail: message,
+        error: message,
+        progress: 0.5,
+      });
+    } finally {
+      store.active = false;
+    }
+  })();
+  return { job };
+}
+
+export function startJob(article: string, speakers: SeatCount, minutes: Minutes, engine: EngineConfig, cast: CastMember[]): { job: Job; error?: string } {
   if (store.active) {
     return { job: [...store.jobs.values()].find((item) => item.status === "running") as Job, error: "这一桌还在谈。等这一集结束，再开始下一集。" };
   }
@@ -251,6 +375,8 @@ export function startJob(article: string, speakers: SeatCount, minutes: Minutes,
     speakers,
     minutes,
     engine,
+    cast,
+    script: [],
     title: "",
     language,
     turns: [],

@@ -12,7 +12,7 @@ import {
   validateTurns,
   warningFor,
 } from "./text";
-import type { EngineConfig, Lang, Minutes, ScriptTurn, SeatCount } from "./types";
+import type { CastMember, EngineConfig, Lang, Minutes, ScriptTurn, SeatCount } from "./types";
 
 type Progress = {
   detail: string;
@@ -58,19 +58,23 @@ const pointSchema = {
   },
 };
 
-function dialogueSchema(speakers: SeatCount, plan: DurationPlan) {
+function seated(speakers: SeatCount, cast?: CastMember[]): CastMember[] {
+  return cast?.length ? cast : castFor(speakers);
+}
+
+function dialogueSchema(speakers: SeatCount, plan: DurationPlan, cast?: CastMember[], minItems = 8) {
   return {
     type: "object" as const,
     properties: {
       title: { type: "string" as const },
       turns: {
         type: "array" as const,
-        minItems: 8,
+        minItems,
         maxItems: plan.maxTurns,
         items: {
           type: "object" as const,
           properties: {
-            speaker: { enum: castFor(speakers).map((person) => person.id) },
+            speaker: { enum: seated(speakers, cast).map((person) => person.id) },
             text: { type: "string" as const },
             pause: { enum: ["tight", "beat", "think"] as const },
             barge: { type: "boolean" as const },
@@ -92,11 +96,11 @@ function lineRule(lang: Lang, plan: DurationPlan): string {
   return "Most lines are 22 to 40 words, with a few very short reactions. Finish a thought before handing it off.";
 }
 
-function systemPrompt(lang: Lang, speakers: SeatCount, plan: DurationPlan): string {
-  const people = castFor(speakers)
+function systemPrompt(lang: Lang, speakers: SeatCount, plan: DurationPlan, cast?: CastMember[]): string {
+  const people = seated(speakers, cast)
     .map((person) => (lang === "zh" ? `${person.id} ${person.name}：${person.habit}` : `${person.id}: ${person.habitEn}`))
     .join("\n");
-  const ids = castFor(speakers)
+  const ids = seated(speakers, cast)
     .map((person) => person.id)
     .join(lang === "zh" ? "、" : ", ");
   if (lang === "zh") {
@@ -135,8 +139,8 @@ function systemPrompt(lang: Lang, speakers: SeatCount, plan: DurationPlan): stri
   ].join("\n");
 }
 
-function castReminder(lang: Lang, speakers: SeatCount): string {
-  const ids = castFor(speakers)
+function castReminder(lang: Lang, speakers: SeatCount, cast?: CastMember[]): string {
+  const ids = seated(speakers, cast)
     .map((person) => person.id)
     .join(lang === "zh" ? "、" : ", ");
   if (lang === "zh") return `在场的人：${ids}。口吻按各自的习惯，不要互换。`;
@@ -157,6 +161,7 @@ function dialogueUser(options: {
   article: string;
   points: string[] | null;
   repair: string | null;
+  cast?: CastMember[];
 }): string {
   const { lang, speakers, plan } = options;
   const material = options.points
@@ -169,12 +174,12 @@ function dialogueUser(options: {
   const count = `${plan.minTurns} 到 ${plan.maxTurns}`;
   const countEn = `${plan.minTurns} to ${plan.maxTurns}`;
   if (lang === "zh") {
-    return [castReminder(lang, speakers), `目标大约 ${plan.minutes} 分钟。请写 ${count} 个回合。`, options.repair ? `上一版的问题是：${options.repair}。请重写，不要沿用上一版的句子。` : "", material]
+    return [castReminder(lang, speakers, options.cast), `目标大约 ${plan.minutes} 分钟。请写 ${count} 个回合。`, options.repair ? `上一版的问题是：${options.repair}。请重写，不要沿用上一版的句子。` : "", material]
       .filter(Boolean)
       .join("\n\n");
   }
   return [
-    castReminder(lang, speakers),
+    castReminder(lang, speakers, options.cast),
     `Target about ${plan.minutes} minutes. Write ${countEn} turns.`,
     options.repair ? `The previous draft failed because: ${options.repair}. Rewrite it. Do not reuse those sentences.` : "",
     material,
@@ -251,6 +256,7 @@ async function localComplete(
 async function produce(options: {
   language: Lang;
   speakers: SeatCount;
+  cast?: CastMember[];
   plan: DurationPlan;
   article: string;
   points: string[] | null;
@@ -265,7 +271,7 @@ async function produce(options: {
       note: options.note,
     });
     const raw = await options.complete(
-      systemPrompt(options.language, options.speakers, options.plan),
+      systemPrompt(options.language, options.speakers, options.plan, options.cast),
       dialogueUser({
         lang: options.language,
         speakers: options.speakers,
@@ -273,8 +279,9 @@ async function produce(options: {
         article: options.article,
         points: options.points,
         repair,
+        cast: options.cast,
       }),
-      dialogueSchema(options.speakers, options.plan),
+      dialogueSchema(options.speakers, options.plan, options.cast),
       options.plan.maxTokens,
       (chars) => {
         options.onProgress({
@@ -304,7 +311,7 @@ async function produce(options: {
   if (script.turns.length < 4 || new Set(script.turns.map((turn) => turn.speaker)).size < 2) {
     throw new Error("没能写成一场有来有回的对谈。再试一次，或者把文章缩短一点。");
   }
-  const names = [...new Set(script.turns.map((turn) => member(turn.speaker).name))].join("、");
+  const names = [...new Set(script.turns.map((turn) => seated(options.speakers, options.cast).find((person) => person.id === turn.speaker)?.name || member(turn.speaker).name))].join("、");
   console.log(`[lubian] script turns=${script.turns.length} speakers=${names} lang=${options.language} minutes=${options.plan.minutes}`);
   return {
     title: script.title,
@@ -354,10 +361,274 @@ function pointsFrom(raw: string): string[] {
   return points.filter((point) => point.length >= 4).slice(0, 3);
 }
 
+const PART_PLAN: DurationPlan = {
+  minutes: 30,
+  label: "30 分钟",
+  minTurns: 12,
+  maxTurns: 16,
+  maxTokens: 2200,
+  line: "long",
+};
+
+function spokenAmount(turns: ScriptTurn[], lang: Lang): number {
+  if (lang === "en") return turns.reduce((sum, turn) => sum + turn.text.trim().split(/\s+/).filter(Boolean).length, 0);
+  return turns.reduce((sum, turn) => sum + turn.text.replace(/\s/g, "").length, 0);
+}
+
+function fallbackChapters(article: string): string[] {
+  const parts = article
+    .split(/[。！？.!?\n]/)
+    .map((item) => item.trim())
+    .filter((item) => item.length > 12);
+  const picked: string[] = [];
+  const step = Math.max(1, Math.floor(parts.length / 8));
+  for (let index = 0; index < parts.length && picked.length < 8; index += step) picked.push(parts[index].slice(0, 42));
+  while (picked.length < 6) picked.push(`还没展开的反对 ${picked.length + 1}`);
+  return picked;
+}
+
+async function writeLong(options: {
+  language: Lang;
+  speakers: SeatCount;
+  cast?: CastMember[];
+  article: string;
+  complete: Completer;
+  onProgress: (progress: Progress) => void;
+}): Promise<{ title: string; turns: ScriptTurn[]; warning: string; note: string; language: Lang }> {
+  const deadline = Date.now() + 70 * 60 * 1000;
+  const cast = seated(options.speakers, options.cast);
+  const minAmount = options.language === "zh" ? 620 : 220;
+  options.onProgress({ detail: "半小时太长，先分成几段来写，避免一次写不完。", progress: 0.18 });
+  let title = options.language === "zh" ? "炉边这一集" : "Fireside";
+  let chapters: string[] = [];
+  try {
+    const raw = await options.complete(
+      options.language === "zh"
+        ? "你把一篇文章拆成一场约 30 分钟对谈的提纲。给出 8 个不会互相重复的争论点，后一个不能是前一个换种说法。每点一句，不超过 28 个字。只输出 JSON。"
+        : "Split this into 8 distinct argument beats for a 30-minute conversation. No beat may restate another. JSON only.",
+      options.language === "zh"
+        ? `{"title":"","chapters":["..."]}\n\n文章：\n${excerpt(options.article, 1800)}`
+        : `Return {"title":"","chapters":["..."]}.\n\nArticle:\n${excerpt(options.article, 2200)}`,
+      {
+        type: "object",
+        properties: {
+          title: { type: "string" },
+          chapters: { type: "array", minItems: 6, maxItems: 8, items: { type: "string" } },
+        },
+      },
+      700,
+    );
+    const parsed = parseJson(raw) as { title?: unknown; chapters?: unknown };
+    title = readTitle(parsed, title);
+    chapters = Array.isArray(parsed.chapters) ? parsed.chapters.map((item) => String(item).trim()).filter((item) => item.length > 3).slice(0, 8) : [];
+  } catch {
+    chapters = [];
+  }
+  if (chapters.length < 4) chapters = fallbackChapters(options.article);
+  const turns: ScriptTurn[] = [];
+  const notes: string[] = ["半小时这一集是分段写成的，再把声音接在一起。"];
+  let stoppedEarly = false;
+  for (let part = 0; part < 14; part += 1) {
+    if (Date.now() > deadline) {
+      stoppedEarly = true;
+      notes.push("写稿的时间用完了，后面没有再加段。");
+      break;
+    }
+    if (estimateSpeechSeconds(turns, options.language) >= 28 * 60) break;
+    let aim = chapters[part];
+    if (!aim) {
+      aim = options.language === "zh" ? `一个还没吵过的具体反对，不要重复：${chapters.slice(-3).join("；")}` : `A new objection, not a repeat of: ${chapters.slice(-3).join("; ")}`;
+      chapters.push(aim);
+    }
+    const closing = estimateSpeechSeconds(turns, options.language) >= 24 * 60 || part === 13;
+    const writePiece = async (repair: boolean) => {
+      const heard = turns
+        .filter((_, index) => index % 3 === 0)
+        .slice(-10)
+        .map((turn) => turn.text.slice(0, 24));
+      const tail = turns.slice(-2).map((turn) => `${turn.speaker}: ${turn.text}`);
+      const raw = await options.complete(
+        [
+          systemPrompt(options.language, options.speakers, PART_PLAN, cast),
+          options.language === "zh"
+            ? "这只是一场约 30 分钟对谈中的一段，不是整集。不要欢迎，不要总结全场，不要说今天就到这里。"
+            : "This is one stretch of a 30-minute conversation, not the whole episode. Do not welcome anyone or wrap the show.",
+          closing
+            ? options.language === "zh"
+              ? "这是最后一段。最后一句留一个还没说死的问题。"
+              : "This is the last stretch. End on a question that is still open."
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        [
+          castReminder(options.language, options.speakers, cast),
+          options.language === "zh"
+            ? `第 ${part + 1} 段。这一段只吵这件事，而且必须是新的：${aim}`
+            : `Part ${part + 1}. Argue only this new point: ${aim}`,
+          options.language === "zh"
+            ? "多数句子 40 到 70 个字，另有两句很短的接话。这一段说出口的中文要在 700 到 1100 字。不要重复下面已经说过的话。"
+            : "Most lines are 24 to 40 words, plus two very short reactions. This stretch should be at least 250 words. Do not repeat lines already spoken.",
+          heard.length ? (options.language === "zh" ? `已经说过：\n${heard.join("\n")}` : `Already said:\n${heard.join("\n")}`) : "",
+          tail.length ? (options.language === "zh" ? `紧接着这几句往下说：\n${tail.join("\n")}` : `Continue after:\n${tail.join("\n")}`) : "",
+          repair
+            ? options.language === "zh"
+              ? "上一版太短，或者在重复。请重写这一段，把例子说具体，不要沿用刚才的句子。"
+              : "The previous stretch was too short or repetitive. Rewrite it with a new example."
+            : "",
+          options.language === "zh" ? `文章里相关的一段：\n${excerpt(options.article, 700)}` : `Passage:\n${excerpt(options.article, 900)}`,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+        dialogueSchema(options.speakers, PART_PLAN, cast, 10),
+        PART_PLAN.maxTokens,
+        (chars) => {
+          options.onProgress({
+            detail: `正在写第 ${part + 1} 段… ${chars} 字`,
+            progress: Math.min(0.46, 0.2 + part * 0.03 + Math.min(0.02, chars / 80000)),
+            turns,
+          });
+        },
+      );
+      const parsed = parseJson(raw);
+      const seen = new Set(turns.map((turn) => turn.text));
+      return normalizeTurns(parsed, options.speakers)
+        .filter((turn) => !seen.has(turn.text))
+        .slice(0, PART_PLAN.maxTurns);
+    };
+    let piece: ScriptTurn[] = [];
+    try {
+      piece = await writePiece(false);
+      if (spokenAmount(piece, options.language) < minAmount) {
+        try {
+          const longer = await writePiece(true);
+          if (spokenAmount(longer, options.language) >= spokenAmount(piece, options.language)) piece = longer;
+        } catch {
+          // Keep the first stretch if the rewrite does not finish.
+        }
+      }
+    } catch (error) {
+      if (turns.length >= 24) {
+        stoppedEarly = true;
+        notes.push(error instanceof Error ? error.message : "有一段没有写完。");
+        break;
+      }
+      throw error;
+    }
+    if (piece.length < 4) {
+      notes.push(`第 ${part + 1} 段没有写成一场对话。`);
+      if (turns.length >= 24) break;
+      continue;
+    }
+    turns.push(...piece);
+    const estimate = estimateSpeechSeconds(turns, options.language);
+    options.onProgress({
+      detail: `第 ${part + 1} 段写好了。按语速大约 ${Math.max(1, Math.round(estimate / 60))} 分钟。`,
+      progress: Math.min(0.47, 0.22 + (part + 1) * 0.03),
+      turns,
+      note: notes[0],
+    });
+    if (closing) break;
+  }
+  if (turns.length < 8) throw new Error("半小时的稿子没有写出来。可以改短一点再试，或再开一次。");
+  const estimate = estimateSpeechSeconds(turns, options.language);
+  if (estimate < 24 * 60) {
+    notes.push(`稿子按语速估算大约 ${Math.max(1, Math.round(estimate / 60))} 分钟，还不到 30 分钟。出声之后会再量一次真实时长。`);
+  }
+  if (stoppedEarly && estimate >= 24 * 60) notes.push("后面有一段没写完，不过前面的已经够长。");
+  console.log(`[lubian] long script turns=${turns.length} estimate=${estimate.toFixed(0)} lang=${options.language}`);
+  return {
+    title,
+    turns,
+    warning: estimate < 24 * 60 ? notes[notes.length - 1] : "",
+    note: notes.filter((item, index) => index === 0 || item !== notes[notes.length - 1] || estimate >= 24 * 60).join(" "),
+    language: options.language,
+  };
+}
+
+const lineSchema = {
+  type: "object" as const,
+  properties: { text: { type: "string" as const } },
+};
+
+export async function rewriteLine(options: {
+  modelPath: string | null;
+  engine: EngineConfig;
+  article: string;
+  cast: CastMember[];
+  turns: ScriptTurn[];
+  index: number;
+}): Promise<string> {
+  const turn = options.turns[options.index];
+  if (!turn) throw new Error("没有这一句。");
+  const person = options.cast.find((item) => item.id === turn.speaker) ?? member(turn.speaker);
+  const language = detectLanguage(options.article);
+  const previous = options.turns[options.index - 1];
+  const following = options.turns[options.index + 1];
+  const system =
+    language === "zh"
+      ? `你改播客对谈里的一句。只重写 ${person.name} 的这句。口吻必须是：${person.habit} 不要换成别人的口气，不要解释。只输出 JSON。`
+      : `Rewrite one podcast line for ${person.name}. Habit: ${person.habitEn}. One line only. JSON only.`;
+  const user =
+    language === "zh"
+      ? `上一句：${previous?.text || "（没有）"}\n要换掉的原句：${turn.text}\n下一句：${following?.text || "（没有）"}\n文章里的一点：${excerpt(options.article, 320)}\n写一句新的，不要复述原句。`
+      : `Previous: ${previous?.text || "(none)"}\nReplace: ${turn.text}\nNext: ${following?.text || "(none)"}\nSource: ${excerpt(options.article, 480)}\nWrite a new line.`;
+  const finish = async (complete: Completer) => {
+    const raw = await complete(system, user, lineSchema, 220);
+    const parsed = parseJson(raw) as { text?: unknown };
+    const text = String(parsed.text ?? "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (text.length < 2) throw new Error("这一句没有重写出来。");
+    return text.slice(0, 180);
+  };
+  if (options.engine.script.provider === "openai") {
+    const side = options.engine.script;
+    return finish((systemPromptText, userText) =>
+      remoteComplete({ endpoint: side.endpoint, apiKey: side.apiKey, model: side.model, system: systemPromptText, user: userText }),
+    );
+  }
+  if (!options.modelPath) throw new Error("本机文稿模型没有就位。");
+  const llamaModule = await import("node-llama-cpp");
+  const getLlama = llamaModule.getLlama;
+  const LlamaChatSession = llamaModule.LlamaChatSession as unknown as new (options: Record<string, unknown>) => Session;
+  const LlamaLogLevel = llamaModule.LlamaLogLevel;
+  if (!getLlama || !LlamaChatSession) throw new Error("本地文稿模型运行时没有装好。");
+  const llama = (await getLlama({ gpu: false, logLevel: LlamaLogLevel?.error })) as unknown as LlamaRuntime;
+  let model: LlamaModel | null = null;
+  try {
+    model = await llama.loadModel({ modelPath: options.modelPath, gpuLayers: 0 });
+    return await finish((systemPromptText, userText, schema, maxTokens) =>
+      localComplete(llama, model as LlamaModel, LlamaChatSession, systemPromptText, userText, schema, maxTokens),
+    );
+  } finally {
+    try {
+      await model?.dispose();
+    } catch {
+      // Released on a best-effort basis.
+    }
+    try {
+      await llama.dispose?.();
+    } catch {
+      // Released on a best-effort basis.
+    }
+  }
+}
+
+export function estimateSpeechSeconds(turns: { text: string }[], lang: Lang): number {
+  if (lang === "en") {
+    const words = turns.reduce((sum, turn) => sum + turn.text.trim().split(/\s+/).filter(Boolean).length, 0);
+    return words / 2.35 + turns.length * 0.3;
+  }
+  const chars = turns.reduce((sum, turn) => sum + turn.text.replace(/\s/g, "").length, 0);
+  return chars / 3.8 + turns.length * 0.3;
+}
+
 export async function writeScript(options: {
   modelPath: string | null;
   article: string;
   speakers: SeatCount;
+  cast?: CastMember[];
   minutes: Minutes;
   engine: EngineConfig;
   onProgress: (progress: Progress) => void;
@@ -368,6 +639,16 @@ export async function writeScript(options: {
     const side = options.engine.script;
     const complete: Completer = (system, user) =>
       remoteComplete({ endpoint: side.endpoint, apiKey: side.apiKey, model: side.model, system, user });
+    if (options.minutes === 30) {
+      return writeLong({
+        language,
+        speakers: options.speakers,
+        cast: options.cast,
+        article: options.article,
+        complete,
+        onProgress: options.onProgress,
+      });
+    }
     const gathered = await gatherPoints(
       options.article,
       language,
@@ -385,6 +666,7 @@ export async function writeScript(options: {
     return produce({
       language,
       speakers: options.speakers,
+      cast: options.cast,
       plan,
       article: options.article,
       points: gathered.points,
@@ -407,6 +689,16 @@ export async function writeScript(options: {
     model = await llama.loadModel({ modelPath: options.modelPath, gpuLayers: 0 });
     const complete: Completer = (system, user, schema, maxTokens, onText) =>
       localComplete(llama, model as LlamaModel, LlamaChatSession, system, user, schema, maxTokens, onText);
+    if (options.minutes === 30) {
+      return await writeLong({
+        language,
+        speakers: options.speakers,
+        cast: options.cast,
+        article: options.article,
+        complete,
+        onProgress: options.onProgress,
+      });
+    }
     const gathered = await gatherPoints(
       options.article,
       language,
@@ -423,6 +715,7 @@ export async function writeScript(options: {
     return await produce({
       language,
       speakers: options.speakers,
+      cast: options.cast,
       plan,
       article: options.article,
       points: gathered.points,

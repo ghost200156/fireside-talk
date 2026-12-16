@@ -75,7 +75,7 @@ export function mixDialogue(clips: Clip[]): MixResult {
     samples: mixed,
     sampleRate,
     spans,
-    peaks: waveformPeaks(mixed, 96),
+    peaks: waveformPeaks(mixed, Math.min(240, Math.max(72, Math.round(mixed.length / sampleRate / 6)))),
     duration: mixed.length / sampleRate,
   };
 }

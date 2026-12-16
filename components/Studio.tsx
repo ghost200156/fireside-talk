@@ -1,14 +1,23 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { SCRIPT_ENGINE, SCRIPT_LABEL, VOICE_HONEST, castFor, emptyEngine, voiceLabel } from "@/lib/cast";
+import { CAST, DEFAULT_VOICE, SCRIPT_ENGINE, SCRIPT_LABEL, VOICE_HONEST, VOICE_PRESETS, emptyEngine, resolveCast, voiceLabel } from "@/lib/cast";
 import { PLANS } from "@/lib/plan";
-import { SAMPLE_EN, SAMPLE_ZH } from "@/lib/samples";
-import type { EngineConfig, JobView, Minutes, SeatCount, ViewTurn } from "@/lib/types";
+import { SAMPLES } from "@/lib/samples";
+import { listEpisodes, loadAudio, saveEpisode, type ShelfMeta } from "@/lib/shelf";
+import type { EngineConfig, JobView, Minutes, SeatCount, SpeakerId, ViewTurn } from "@/lib/types";
 
-const STAGES = ["准备", "对谈", "出声", "混音", "完成"];
+const STAGES = ["准备", "对谈", "改稿", "出声", "完成"];
 const SEATS: SeatCount[] = [2, 3, 4, 5, 6];
+const RATES = [0.9, 1, 1.15, 1.3];
 const STORAGE_KEY = "lubian-engine";
+const CAST_KEY = "lubian-cast";
+
+type Choice = { id: SpeakerId; name: string; habit: string; voice: string };
+
+function defaultChoices(): Choice[] {
+  return CAST.map((person) => ({ id: person.id, name: person.name, habit: person.habit, voice: DEFAULT_VOICE[person.id] }));
+}
 
 function motionOK() {
   return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -18,6 +27,14 @@ function fmt(seconds: number) {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
   const whole = Math.floor(seconds);
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+function uniqueVoices(turns: ViewTurn[]) {
+  const seen = new Map<string, { id: ViewTurn["speaker"]; name: string; seal: string; tint: string }>();
+  for (const turn of turns) {
+    if (!seen.has(turn.speaker)) seen.set(turn.speaker, { id: turn.speaker, name: turn.name, seal: turn.seal, tint: turn.tint });
+  }
+  return [...seen.values()];
 }
 
 function turnAt(turns: ViewTurn[], time: number) {
@@ -32,6 +49,27 @@ function turnAt(turns: ViewTurn[], time: number) {
     if (time >= turns[cursor].start) return cursor;
   }
   return -1;
+}
+
+function loadChoices(): Choice[] {
+  const base = defaultChoices();
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(CAST_KEY) || "");
+    if (!Array.isArray(saved)) return base;
+    return base.map((person) => {
+      const found = saved.find((item) => item && item.id === person.id) as Partial<Choice> | undefined;
+      if (!found) return person;
+      const voice = VOICE_PRESETS.some((item) => item.id === found.voice) ? String(found.voice) : person.voice;
+      return {
+        id: person.id,
+        name: String(found.name || person.name).slice(0, 12),
+        habit: String(found.habit || person.habit).slice(0, 90),
+        voice,
+      };
+    });
+  } catch {
+    return base;
+  }
 }
 
 function loadEngine(): EngineConfig {
@@ -62,6 +100,14 @@ export default function Studio() {
   const [fetching, setFetching] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [engine, setEngine] = useState<EngineConfig>(emptyEngine());
+  const [choices, setChoices] = useState<Choice[]>(defaultChoices);
+  const [peopleOpen, setPeopleOpen] = useState(false);
+  const [shelf, setShelf] = useState<ShelfMeta[]>([]);
+  const [browsing, setBrowsing] = useState(false);
+  const [library, setLibrary] = useState<ShelfMeta | null>(null);
+  const [audioSrc, setAudioSrc] = useState("");
+  const [draftText, setDraftText] = useState<string[] | null>(null);
+  const [rate, setRate] = useState(1);
   const [localError, setLocalError] = useState("");
   const [hint, setHint] = useState("");
   const [job, setJob] = useState<JobView | null>(null);
@@ -75,14 +121,30 @@ export default function Studio() {
   const timeRef = useRef(0);
   const count = article.trim().length;
   const running = job?.status === "queued" || job?.status === "running";
-  const cast = castFor(speakers);
-  const shownCast = job?.cast?.length ? job.cast : cast;
+  const draft = job?.status === "draft" && !browsing;
+  const cast = resolveCast(speakers, choices);
+  const activeTurns = browsing && library ? library.turns : (job?.turns ?? []);
+  const activeDuration = browsing && library ? library.duration : (job?.duration ?? 0);
+  const activePeaks = browsing && library ? library.peaks : (job?.peaks ?? []);
+  const turnsRef = useRef<ViewTurn[]>([]);
+  const durationRef = useRef(0);
+  const peaksRef = useRef<number[]>([]);
+  const savedIds = useRef(new Set<string>());
+  turnsRef.current = activeTurns;
+  durationRef.current = activeDuration;
+  peaksRef.current = activePeaks;
+  const shownCast = browsing && library ? uniqueVoices(library.turns) : job?.cast?.length ? job.cast : cast;
+  const shownWarning = browsing && library ? library.warning : job?.warning;
   const current = turnIndex >= 0 ? job?.turns[turnIndex] : undefined;
   const liveId = playing || running ? current?.speaker : undefined;
   progressRef.current = job?.progress ?? 0;
 
   useEffect(() => {
     setEngine(loadEngine());
+    setChoices(loadChoices());
+    listEpisodes()
+      .then(setShelf)
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -92,7 +154,9 @@ export default function Studio() {
     fetch(`/api/jobs/${id}`, { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then((next: JobView | null) => {
-        if (!stop && next?.id) setJob(next);
+        if (stop) return;
+        if (next?.id) setJob(next);
+        else if (id) void openSaved(id);
       })
       .catch(() => undefined);
     return () => {
@@ -109,7 +173,7 @@ export default function Studio() {
   }, [job?.id]);
 
   useEffect(() => {
-    if (!job || job.status === "done" || job.status === "error") return;
+    if (!job || job.status === "done" || job.status === "error" || job.status === "draft") return;
     const timer = window.setInterval(async () => {
       const response = await fetch(`/api/jobs/${job.id}`, { cache: "no-store" });
       if (!response.ok) return;
@@ -136,8 +200,8 @@ export default function Studio() {
   useEffect(() => {
     const audio = audioRef.current;
     const canvas = canvasRef.current;
-    if (!audio || !job?.audioExt) return;
-    const peaks = job.peaks ?? [];
+    if (!audio || !audioSrc) return;
+    const peaks = peaksRef.current;
     let frame = 0;
     const draw = (time: number) => {
       if (!canvas || !peaks.length) return;
@@ -151,7 +215,7 @@ export default function Studio() {
       if (!context) return;
       context.clearRect(0, 0, width, height);
       const gap = width / peaks.length;
-      const progress = job.duration ? Math.min(1, time / job.duration) : 0;
+      const progress = durationRef.current ? Math.min(1, time / durationRef.current) : 0;
       peaks.forEach((peak, index) => {
         const bar = Math.max(2, peak * (height * 0.82));
         const x = index * gap + gap * 0.2;
@@ -166,7 +230,7 @@ export default function Studio() {
       const time = audio.currentTime || 0;
       timeRef.current = time;
       draw(time);
-      const next = turnAt(job.turns, time);
+      const next = turnAt(turnsRef.current, time);
       setTurnIndex((currentIndex) => (currentIndex === next ? currentIndex : next));
       setClock((currentClock) => (Math.abs(currentClock - time) >= 0.2 ? time : currentClock));
     };
@@ -193,7 +257,7 @@ export default function Studio() {
       audio.removeEventListener("pause", onStop);
       audio.removeEventListener("ended", onStop);
     };
-  }, [job?.audioExt, job?.id, job?.peaks, job?.duration, job?.turns]);
+  }, [audioSrc]);
 
   useEffect(() => {
     if (!job?.speakers) return;
@@ -222,6 +286,48 @@ export default function Studio() {
     document.title = job?.title ? `${job.title} · 炉边` : "炉边 — 把文章谈成一集播客";
   }, [job?.title]);
 
+  const draftKey = job?.status === "draft" ? job.turns.map((turn) => turn.text).join("\u0001") : "";
+  useEffect(() => {
+    if (job?.status === "draft") setDraftText(job.turns.map((turn) => turn.text));
+  }, [job?.id, job?.status, draftKey]);
+
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.playbackRate = rate;
+  }, [rate, audioSrc]);
+
+  useEffect(() => {
+    if (browsing) return;
+    if (job?.audioExt) setAudioSrc(`/api/jobs/${job.id}/audio`);
+    else if (job && job.status !== "done") setAudioSrc("");
+  }, [browsing, job]);
+
+  useEffect(() => {
+    if (!job || job.status !== "done" || !job.audioExt || savedIds.current.has(job.id)) return;
+    savedIds.current.add(job.id);
+    const snapshot = job;
+    fetch(`/api/jobs/${snapshot.id}/audio`)
+      .then(async (response) => {
+        if (!response.ok) return;
+        await saveEpisode(
+          {
+            id: snapshot.id,
+            title: snapshot.title || "炉边",
+            createdAt: Date.now(),
+            duration: snapshot.duration,
+            minutes: snapshot.minutes,
+            language: snapshot.language,
+            turns: snapshot.turns,
+            peaks: snapshot.peaks,
+            warning: snapshot.warning,
+            voiceNote: snapshot.voiceNote,
+          },
+          await response.blob(),
+        );
+        setShelf(await listEpisodes());
+      })
+      .catch(() => setLocalError("这一集还在。刷新后如果浏览器存不下音频，就需要再生成。"));
+  }, [job]);
+
   const stageAt = useMemo(() => {
     const index = STAGES.indexOf(job?.stage ?? "");
     return index < 0 ? (running ? 0 : -1) : index;
@@ -240,12 +346,28 @@ export default function Studio() {
     persist({ ...engine, voice: { ...engine.voice, ...partial } });
   }
 
+  function persistChoices(next: Choice[]) {
+    setChoices(next);
+    window.localStorage.setItem(CAST_KEY, JSON.stringify(next));
+  }
+
+  function patchChoice(id: SpeakerId, partial: Partial<Choice>) {
+    persistChoices(choices.map((person) => (person.id === id ? { ...person, ...partial } : person)));
+  }
+
+  function editedTurns() {
+    if (!job) return [];
+    return job.turns.map((turn, index) => ({ speaker: turn.speaker, text: (draftText?.[index] ?? turn.text).trim() }));
+  }
+
   async function generate() {
     setLocalError("");
+    setBrowsing(false);
+    setLibrary(null);
     const response = await fetch("/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ article, speakers, minutes, engine }),
+      body: JSON.stringify({ article, speakers, minutes, engine, cast: choices.slice(0, speakers) }),
     });
     const data = (await response.json().catch(() => ({}))) as { error?: string; job?: JobView };
     if (!response.ok || !data.job) {
@@ -257,6 +379,83 @@ export default function Studio() {
     setTurnIndex(-1);
     setPlaying(false);
     setJob(data.job);
+  }
+
+  async function speakNow() {
+    if (!job) return;
+    setLocalError("");
+    setBrowsing(false);
+    const response = await fetch(`/api/jobs/${job.id}/speak`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ turns: editedTurns() }),
+    });
+    const data = (await response.json().catch(() => ({}))) as { error?: string; job?: JobView };
+    if (!response.ok || !data.job) {
+      setLocalError(data.error || "还不能出声。");
+      return;
+    }
+    setJob(data.job);
+  }
+
+  async function rewrite(index: number) {
+    if (!job) return;
+    setLocalError("");
+    const response = await fetch(`/api/jobs/${job.id}/rewrite`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ index, turns: editedTurns() }),
+    });
+    const data = (await response.json().catch(() => ({}))) as { error?: string; job?: JobView };
+    if (!response.ok || !data.job) {
+      setLocalError(data.error || "这一句没有重写。");
+      return;
+    }
+    setJob(data.job);
+  }
+
+  async function openSaved(id: string) {
+    const rows = await listEpisodes().catch(() => [] as ShelfMeta[]);
+    const meta = rows.find((item) => item.id === id);
+    if (!meta) return;
+    const blob = await loadAudio(id).catch(() => null);
+    if (!blob) {
+      setLocalError("这一集的声音没有留在浏览器里。");
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    setLibrary(meta);
+    setBrowsing(true);
+    setAudioSrc((current) => {
+      if (current.startsWith("blob:")) URL.revokeObjectURL(current);
+      return url;
+    });
+    setTurnIndex(-1);
+    setClock(0);
+    setPlaying(false);
+  }
+
+  function downloadTranscript() {
+    const turns = activeTurns;
+    if (!turns.length) return;
+    const title = (browsing && library ? library.title : job?.title) || "炉边";
+    const body = [`# ${title}`, "", ...turns.map((turn) => `**${turn.name}** ${turn.text}`)].join("\n");
+    const blob = new Blob([body], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${title.replace(/[\\/:*?"<>|]/g, "").slice(0, 40) || "炉边"}.md`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function downloadAudio() {
+    if (!audioSrc) return;
+    const title = ((browsing && library ? library.title : job?.title) || "炉边").replace(/[\\/:*?"<>|]/g, "").slice(0, 40) || "炉边";
+    const link = document.createElement("a");
+    link.href = audioSrc.startsWith("/api/") ? `${audioSrc}?download=1` : audioSrc;
+    link.download = `${title}.mp3`;
+    link.click();
   }
 
   async function loadUrl() {
@@ -310,12 +509,12 @@ export default function Studio() {
 
   function seek(ratio: number, index?: number) {
     const audio = audioRef.current;
-    if (!audio || !job?.duration) return;
-    const next = Math.max(0, Math.min(job.duration - 0.01, ratio * job.duration));
+    if (!audio || !activeDuration) return;
+    const next = Math.max(0, Math.min(activeDuration - 0.01, ratio * activeDuration));
     audio.currentTime = next;
     timeRef.current = next;
     setClock(next);
-    setTurnIndex(index ?? turnAt(job.turns, next));
+    setTurnIndex(index ?? turnAt(activeTurns, next));
   }
 
   const problem = count > 12000 ? `超过 12000 字了，现在是 ${count} 字。` : count > 0 && count < 40 ? "再多写一点，他们才坐得下来。" : "";
@@ -432,14 +631,49 @@ export default function Studio() {
                 </button>
               ))}
             </div>
+            {minutes >= 30 ? <p className="field-note">半小时会分成几段来写，写完可以改稿，再合成声音。这一步会比较久。写不满会在这一页说明，不会用静音凑时长。</p> : null}
+            <div className="people-head">
+              <p className="choice-label">这一桌的人</p>
+              <button type="button" className="texty" onClick={() => setPeopleOpen((open) => !open)} disabled={running}>
+                {peopleOpen ? "收起" : "改名字和声音"}
+              </button>
+            </div>
+            {peopleOpen ? (
+              <div className="people">
+                {cast.map((person) => {
+                  const choice = choices.find((item) => item.id === person.id) ?? { id: person.id, name: person.name, habit: person.habit, voice: DEFAULT_VOICE[person.id] };
+                  return (
+                    <div key={person.id} className="person">
+                      <label>
+                        名字
+                        <input value={choice.name} maxLength={12} disabled={running} onChange={(event) => patchChoice(person.id, { name: event.target.value })} />
+                      </label>
+                      <label>
+                        说话的样子
+                        <input value={choice.habit} maxLength={90} disabled={running} onChange={(event) => patchChoice(person.id, { habit: event.target.value })} />
+                      </label>
+                      <label>
+                        音色
+                        <select value={choice.voice} disabled={running} onChange={(event) => patchChoice(person.id, { voice: event.target.value })}>
+                          {VOICE_PRESETS.map((preset) => (
+                            <option key={preset.id} value={preset.id}>
+                              {preset.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
             <div className="sheet-foot">
               <div className="quiet">
-                <button type="button" onClick={() => setArticle(SAMPLE_ZH)} disabled={running}>
-                  放入一篇中文短文
-                </button>
-                <button type="button" onClick={() => setArticle(SAMPLE_EN)} disabled={running}>
-                  放入一篇英文短文
-                </button>
+                {SAMPLES.map((sample) => (
+                  <button key={sample.id} type="button" onClick={() => setArticle(sample.text)} disabled={running}>
+                    {sample.label}
+                  </button>
+                ))}
                 <label className="file">
                   <span className="texty">上传 txt / md</span>
                   <input
@@ -455,8 +689,8 @@ export default function Studio() {
                 </label>
                 <p className={problem ? "hint bad" : "hint"}>{problem}</p>
               </div>
-              <button type="button" className={running ? "seal busy" : "seal"} onClick={generate} disabled={running || count < 40 || count > 12000}>
-                {running ? "在谈" : job?.status === "done" ? "再谈" : "开谈"}
+              <button type="button" className={running ? "seal busy" : "seal"} onClick={() => (draft ? void speakNow() : void generate())} disabled={running || (!draft && (count < 40 || count > 12000))}>
+                {running ? "在谈" : draft ? "出声" : job?.status === "done" && !browsing ? "再谈" : "开谈"}
               </button>
             </div>
           </section>
@@ -464,7 +698,13 @@ export default function Studio() {
             <div className="booth-head">
               <p className="eyebrow">{job?.title || "这一桌"}</p>
               <p className="count">
-                {job?.duration ? fmt(job.duration) : running ? `${job?.stage || "在谈"} · 目标 ${job?.minutes || minutes} 分钟` : "尚未出声"}
+                {activeDuration
+                  ? fmt(activeDuration)
+                  : draft
+                    ? `稿子 · ${job?.turns.length || 0} 句`
+                    : running
+                      ? `${job?.stage || "在谈"} · 目标 ${job?.minutes || minutes} 分钟`
+                      : "尚未出声"}
               </p>
             </div>
             <div className={liveId ? "seals speaking" : "seals"} aria-hidden="true">
@@ -477,7 +717,7 @@ export default function Studio() {
                 </div>
               ))}
             </div>
-            {running || job?.status === "done" || job?.status === "error" ? (
+            {running || draft || job?.status === "done" || job?.status === "error" || (browsing && library?.warning) ? (
               <>
                 <div className={running ? "meter working" : "meter"} aria-hidden="true">
                   <span ref={meterRef} style={{ ["--p" as string]: job?.progress ?? 0 }} />
@@ -493,11 +733,11 @@ export default function Studio() {
                   {job?.detail}
                 </p>
                 {job?.note ? <p className="note">{job.note}</p> : null}
-                {job?.warning ? <p className="warning">{job.warning}</p> : null}
+                {shownWarning ? <p className="warning">{shownWarning}</p> : null}
                 {job?.error ? <p className="error-line">{job.error}</p> : null}
               </>
             ) : null}
-            {job?.audioExt ? (
+            {audioSrc && activeDuration ? (
               <div className="player">
                 <button
                   type="button"
@@ -528,25 +768,32 @@ export default function Studio() {
                     tabIndex={0}
                     aria-label="播放进度"
                     aria-valuemin={0}
-                    aria-valuemax={Math.round(job.duration)}
+                    aria-valuemax={Math.round(activeDuration)}
                     aria-valuenow={Math.round(clock)}
                     onClick={(event) => {
                       const rect = event.currentTarget.getBoundingClientRect();
                       seek((event.clientX - rect.left) / rect.width);
                     }}
                     onKeyDown={(event) => {
-                      if (event.key === "ArrowRight") seek((timeRef.current + 5) / (job.duration || 1));
-                      if (event.key === "ArrowLeft") seek((timeRef.current - 5) / (job.duration || 1));
+                      if (event.key === "ArrowRight") seek((timeRef.current + 5) / (activeDuration || 1));
+                      if (event.key === "ArrowLeft") seek((timeRef.current - 5) / (activeDuration || 1));
                     }}
                   >
                     <canvas ref={canvasRef} />
                   </div>
                   <div className="times">
                     <span>{fmt(clock)}</span>
-                    <span>{fmt(job.duration)}</span>
+                    <span>{fmt(activeDuration)}</span>
                   </div>
                 </div>
-                <audio ref={audioRef} src={`/api/jobs/${job.id}/audio`} preload="auto" />
+                <div className="rates" role="radiogroup" aria-label="播放速度">
+                  {RATES.map((value) => (
+                    <button key={value} type="button" className={rate === value ? "on" : ""} onClick={() => setRate(value)}>
+                      {value === 0.9 ? "慢" : value === 1 ? "原速" : value === 1.15 ? "稍快" : "快"}
+                    </button>
+                  ))}
+                </div>
+                <audio ref={audioRef} src={audioSrc} preload="auto" />
               </div>
             ) : null}
             {current ? (
@@ -554,24 +801,44 @@ export default function Studio() {
                 <span key={current.speaker}>{current.name} 在说</span>
               </p>
             ) : null}
-            {job?.turns?.length ? (
-              <ol className="script" lang={job.language === "en" ? "en" : "zh-CN"}>
-                {job.turns.map((turn, index) => (
+            {activeTurns.length ? (
+              <ol className={draft ? "script editing" : "script"} lang={(browsing && library ? library.language : job?.language) === "en" ? "en" : "zh-CN"}>
+                {activeTurns.map((turn, index) => (
                   <li
                     id={`turn-${index}`}
                     key={`${turn.speaker}-${index}-${turn.text.slice(0, 12)}`}
                     className={index === turnIndex ? "active" : ""}
                     style={{ animationDelay: `${Math.min(index, 12) * 30}ms` }}
                     onClick={() => {
-                      if (turn.end > turn.start) seek((turn.start + 0.05) / (job.duration || 1), index);
+                      if (turn.end > turn.start) seek((turn.start + 0.05) / (activeDuration || 1), index);
                     }}
                   >
                     <span className="bar" style={{ background: turn.ink }} />
                     <b style={{ color: turn.tint }}>{turn.name}</b>
-                    <p>
-                      {turn.text}
-                      {turn.barge ? <em>插话</em> : null}
-                    </p>
+                    {draft ? (
+                      <div className="line-edit">
+                        <textarea
+                          rows={2}
+                          value={draftText?.[index] ?? turn.text}
+                          onClick={(event) => event.stopPropagation()}
+                          onChange={(event) =>
+                            setDraftText((current) => {
+                              const next = [...(current ?? activeTurns.map((item) => item.text))];
+                              next[index] = event.target.value.slice(0, 180);
+                              return next;
+                            })
+                          }
+                        />
+                        <button type="button" className="texty" disabled={running} onClick={(event) => { event.stopPropagation(); void rewrite(index); }}>
+                          重写这句
+                        </button>
+                      </div>
+                    ) : (
+                      <p>
+                        {turn.text}
+                        {turn.barge ? <em>插话</em> : null}
+                      </p>
+                    )}
                   </li>
                 ))}
               </ol>
@@ -580,13 +847,48 @@ export default function Studio() {
                 <p>{running ? "稿子还在写。写好了，他们才开口。" : "还没有人开口。把文章放进来，他们就围着它坐下。"}</p>
               </div>
             )}
-            <div className="actions">
-              {job?.audioExt ? (
-                <a className="download" href={`/api/jobs/${job.id}/audio?download=1`}>
-                  下载这集
-                </a>
-              ) : null}
-            </div>
+            {draft ? (
+              <div className="actions">
+                <button type="button" className="download" onClick={() => void speakNow()} disabled={running}>
+                  让他们开口
+                </button>
+                <button type="button" className="texty" onClick={() => void generate()} disabled={running || count < 40}>
+                  重写整场
+                </button>
+                <button type="button" className="texty" onClick={downloadTranscript}>
+                  下载文稿
+                </button>
+              </div>
+            ) : (
+              <div className="actions">
+                {audioSrc ? (
+                  <button type="button" className="download" onClick={downloadAudio}>
+                    下载这集
+                  </button>
+                ) : null}
+                {activeTurns.length ? (
+                  <button type="button" className="texty" onClick={downloadTranscript}>
+                    下载文稿
+                  </button>
+                ) : null}
+              </div>
+            )}
+            {shelf.length ? (
+              <div className="shelf">
+                <p className="choice-label">最近听过</p>
+                <div className="tickets">
+                  {shelf.map((item) => (
+                    <button key={item.id} type="button" className={browsing && library?.id === item.id ? "ticket on" : "ticket"} onClick={() => void openSaved(item.id)}>
+                      <strong>{item.title || "未名"}</strong>
+                      <small>
+                        {fmt(item.duration)} · {item.minutes} 分钟的目标
+                      </small>
+                    </button>
+                  ))}
+                </div>
+                <p className="field-note">这几集存在这台浏览器里，刷新还在。炉边不把它们放到服务器上。</p>
+              </div>
+            ) : null}
             <p className="colophon">
               {scriptLabel}
               <br />

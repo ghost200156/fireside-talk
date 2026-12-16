@@ -110,7 +110,13 @@ async function pull(url: URL, hops = 0): Promise<{ type: string; body: Buffer }>
     return pull(new URL(location, checked), hops + 1);
   }
   if (!response.ok) {
-    throw new Error(`页面没有打开（HTTP ${response.status}）。可以把正文贴进来。`);
+    const reason =
+      response.status === 429
+        ? "这个网站拒绝了炉边（HTTP 429），多半是访问太频繁。"
+        : response.status === 403
+          ? "这个网站拒绝了炉边（HTTP 403）。"
+          : `页面没有打开（HTTP ${response.status}）。`;
+    throw new Error(`${reason} 可以把正文直接贴进左边。`);
   }
   const length = Number(response.headers.get("content-length") || 0);
   if (length > MAX_BYTES) throw new Error("这个页面太大了。请把正文贴进来。");

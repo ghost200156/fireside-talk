@@ -87,8 +87,76 @@ export const CAST: CastMember[] = [
   },
 ];
 
+export type VoicePreset = {
+  id: string;
+  label: string;
+  zh: { sid: number; speed: number };
+  en: { sid: number; speed: number };
+  openai: string;
+};
+
+export const VOICE_PRESETS: VoicePreset[] = [
+  { id: "high-fast", label: "偏高 · 快", zh: { sid: 52, speed: 1.05 }, en: { sid: 1, speed: 1.04 }, openai: "nova" },
+  { id: "low-slow", label: "很低 · 慢", zh: { sid: 74, speed: 0.92 }, en: { sid: 6, speed: 0.93 }, openai: "onyx" },
+  { id: "bright", label: "明亮", zh: { sid: 28, speed: 1.03 }, en: { sid: 3, speed: 1.05 }, openai: "shimmer" },
+  { id: "mid-steady", label: "居中 · 稳", zh: { sid: 98, speed: 0.96 }, en: { sid: 8, speed: 0.96 }, openai: "fable" },
+  { id: "low-quick", label: "偏低 · 略快", zh: { sid: 82, speed: 1.06 }, en: { sid: 10, speed: 1.02 }, openai: "echo" },
+  { id: "high-soft", label: "偏高 · 缓", zh: { sid: 12, speed: 0.98 }, en: { sid: 5, speed: 0.98 }, openai: "alloy" },
+  { id: "low-deep", label: "偏低 · 沉", zh: { sid: 59, speed: 0.94 }, en: { sid: 7, speed: 0.96 }, openai: "onyx" },
+  { id: "crisp", label: "中音 · 利落", zh: { sid: 66, speed: 1.02 }, en: { sid: 4, speed: 1.03 }, openai: "echo" },
+];
+
+export const DEFAULT_VOICE: Record<SpeakerId, string> = {
+  lin: "high-fast",
+  zhou: "low-slow",
+  chen: "bright",
+  shen: "mid-steady",
+  jiang: "low-quick",
+  su: "high-soft",
+};
+
+export type CastChoice = {
+  id: SpeakerId;
+  name: string;
+  habit: string;
+  voice: string;
+};
+
+function cleanLabel(value: unknown, max: number): string {
+  return String(value ?? "")
+    .replace(/[\u0000-\u001f]/g, "")
+    .trim()
+    .slice(0, max);
+}
+
 export function castFor(speakers: SeatCount): CastMember[] {
   return CAST.slice(0, speakers);
+}
+
+export function resolveCast(count: SeatCount, raw: unknown): CastMember[] {
+  const base = castFor(count);
+  const list = Array.isArray(raw) ? raw : [];
+  return base.map((person) => {
+    const found = list.find((item) => item && typeof item === "object" && (item as { id?: unknown }).id === person.id) as
+      | Partial<CastChoice>
+      | undefined;
+    if (!found) return person;
+    const name = cleanLabel(found.name, 12) || person.name;
+    const habit = cleanLabel(found.habit, 90) || person.habit;
+    const preset = VOICE_PRESETS.find((item) => item.id === found.voice);
+    const seal = [...name].slice(-1)[0] || person.seal;
+    return {
+      ...person,
+      name,
+      seal,
+      habit,
+      habitEn: habit !== person.habit ? habit : person.habitEn,
+      timbre: preset?.label ?? person.timbre,
+      zh: preset?.zh ?? person.zh,
+      en: preset?.en ?? person.en,
+      openaiVoice: preset?.openai ?? person.openaiVoice,
+    };
+  });
 }
 
 export function member(id: SpeakerId): CastMember {
