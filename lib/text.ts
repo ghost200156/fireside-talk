@@ -133,12 +133,14 @@ export function normalizeTurns(raw: unknown, speakers: SeatCount): ScriptTurn[] 
     const row = item as Record<string, unknown>;
     const speaker = String(row.speaker ?? "").toLowerCase() as SpeakerId;
     if (!allowed.has(speaker)) continue;
-    let text = tidyLine(String(row.text ?? ""))
+    if (typeof row.text !== "string") continue;
+    let text = tidyLine(row.text)
       .replace(/^(林晚|周屿|陈予|沈酌|江迟|苏小满)\s*[:：]\s*/i, "")
       .replace(/^(lin|zhou|chen|shen|jiang|su)\s*[:：]\s*/i, "")
       .replace(/\s+/g, " ")
       .trim();
     if (!text || text.length < 1) continue;
+    if (/^(true|false|null|undefined)$/i.test(text)) continue;
     if (/^(大家好|欢迎收听|欢迎来到|hello everyone|welcome to the show|welcome back)[.!！。]?$/i.test(text)) {
       continue;
     }
