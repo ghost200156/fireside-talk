@@ -1,6 +1,6 @@
 import { previewVoice } from "../lib/cast.ts";
 import { chapterBudget, keepWriting, parseMinutes, planFor, shortfall, usesChapters } from "../lib/plan.ts";
-import { estimateSpeechSeconds } from "../lib/speech.ts";
+import { deliveryPace, estimateSpeechSeconds } from "../lib/speech.ts";
 import { articleTitle, normalizeTurns, sameOpening, tidyLine, windowExcerpt } from "../lib/text.ts";
 
 function check(condition, message) {
@@ -59,6 +59,24 @@ check(tidyLine("说‘提升’。") === "说‘提升’。", "a normal line st
 check(!tidyLine("线 { 站着 }").includes("{"), "braces are not spoken");
 const kept = normalizeTurns({ turns: [{ speaker: "lin", text: "真选了什么？" }, { speaker: "zhou", text: true }, { speaker: "zhou", text: "true" }] }, 2);
 check(kept.length === 1 && kept[0].text.includes("真选了什么"), "a boolean or the word true is not a spoken line");
+const overlap = normalizeTurns(
+  {
+    turns: [
+      { speaker: "lin", text: "白板上六个箭头，一个都没指向决定。" },
+      { speaker: "zhou", text: "没人。" },
+      { speaker: "lin", text: "谁来背书？" },
+    ],
+  },
+  2,
+);
+check(overlap[1].barge === true, "a short reaction overlaps the previous line");
+check(overlap[2].barge === false, "a short question stays on its own");
+check(deliveryPace(1, "谁？", "beat") < 1, "a question slows slightly");
+check(deliveryPace(1, "没人。", "tight") > 1, "a short line is a little faster");
+check(
+  deliveryPace(1, "这是一句比较长的收束。", "beat", 1, 2) < deliveryPace(1, "这是开场的一小句。", "beat", 0, 2),
+  "the last clause of a line lands slower",
+);
 
 check(
   articleTitle('<meta property="og:title" content="夜里的桌子">') === "夜里的桌子",

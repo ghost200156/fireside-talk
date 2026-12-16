@@ -6,6 +6,7 @@ import { member } from "./cast";
 import { mixDialogue, rms, type Clip } from "./mix";
 import { voiceDir, zipvoicePaths } from "./models";
 import { openAiVoices, remoteSpeech } from "./remote";
+import { deliveryPace } from "./speech";
 import { cleanSpeech, splitSpeech } from "./text";
 import type { CastMember, EngineConfig, Lang, ScriptTurn, ViewTurn } from "./types";
 
@@ -148,13 +149,6 @@ function joinPieces(pieces: Float32Array[], sampleRate: number): Float32Array {
 
 const MAX_AUDIO_SECONDS = 46 * 60;
 
-function deliverySpeed(base: number, text: string, pause: ScriptTurn["pause"]): number {
-  let speed = base;
-  if (pause === "think" || /[?？]/.test(text)) speed *= 0.95;
-  if (pause === "tight" || text.trim().length <= 10) speed *= 1.06;
-  return Math.round(Math.min(1.14, Math.max(0.84, speed)) * 100) / 100;
-}
-
 async function speakZip(
   sherpa: SherpaModule,
   tts: SherpaTts,
@@ -218,11 +212,15 @@ export async function synthesizeDialogue(options: {
     const pieces = splitSpeech(cleanSpeech(turn.text, options.lang), options.lang).filter(Boolean);
     if (!pieces.length) continue;
     const voice: Voice = options.lang === "zh" ? person.zh : person.en;
-    const paced: Voice = { sid: voice.sid, speed: deliverySpeed(voice.speed, turn.text, turn.pause) };
     const silence = turn.pause === "think" ? 0.28 : turn.pause === "tight" ? 0.16 : 0.2;
     const spoken: Float32Array[] = [];
     let sampleRate = 24000;
-    for (const piece of pieces) {
+    for (let pieceIndex = 0; pieceIndex < pieces.length; pieceIndex += 1) {
+      const piece = pieces[pieceIndex];
+      const paced: Voice = {
+        sid: voice.sid,
+        speed: deliveryPace(voice.speed, piece, turn.pause, pieceIndex, pieces.length),
+      };
       let audio: { samples: Float32Array; sampleRate: number };
       try {
         if (useRemote) {

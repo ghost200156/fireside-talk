@@ -15,11 +15,19 @@ export type MixResult = {
   duration: number;
 };
 
-function gapSeconds(pause: Pause, index: number): number {
-  const jitter = ((index * 37) % 7) * 0.012;
-  if (pause === "tight") return 0.1 + jitter;
-  if (pause === "think") return 0.46 + jitter;
-  return 0.26 + jitter;
+export function gapSeconds(pause: Pause, index: number): number {
+  const jitter = ((index * 37) % 11) * 0.016;
+  if (pause === "tight") return 0.05 + jitter * 0.4;
+  if (pause === "think") return 0.34 + jitter;
+  return 0.14 + jitter * 0.75;
+}
+
+export function levelClip(samples: Float32Array, target = 0.09): Float32Array {
+  const level = rms(samples);
+  if (level < 0.008) return samples;
+  const gain = Math.min(1.7, Math.max(0.62, target / level));
+  if (Math.abs(gain - 1) < 0.05) return samples;
+  return Float32Array.from(samples, (sample) => sample * gain);
 }
 
 function fade(samples: Float32Array, sampleRate: number, inMs: number, outMs: number) {
@@ -38,18 +46,17 @@ export function mixDialogue(clips: Clip[]): MixResult {
   const spans: { start: number; end: number }[] = [];
   let cursor = Math.floor(sampleRate * 0.18);
   clips.forEach((clip, index) => {
-    const samples = Float32Array.from(clip.samples);
+    const samples = levelClip(Float32Array.from(clip.samples));
     fade(samples, sampleRate, 12, 28);
     let start = cursor;
     if (clip.barge && placed.length) {
-      const overlap = Math.floor(sampleRate * 0.12);
-      start = Math.max(0, cursor - overlap);
       const previous = placed[placed.length - 1];
       const previousEnd = previous.start + previous.clip.length;
-      const duckFrom = Math.max(previous.start, start);
-      for (let at = duckFrom; at < previousEnd; at += 1) {
-        const into = (at - duckFrom) / Math.max(1, previousEnd - duckFrom);
-        previous.clip[at - previous.start] *= 1 - into * 0.85;
+      const overlap = Math.floor(sampleRate * 0.18);
+      start = Math.max(previous.start, previousEnd - overlap);
+      for (let at = start; at < previousEnd; at += 1) {
+        const into = (at - start) / Math.max(1, previousEnd - start);
+        previous.clip[at - previous.start] *= 1 - into * 0.55;
       }
     }
     placed.push({ start, clip: samples });

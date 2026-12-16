@@ -145,7 +145,8 @@ export function normalizeTurns(raw: unknown, speakers: SeatCount): ScriptTurn[] 
       continue;
     }
     const pause = PAUSES.includes(row.pause as Pause) ? (row.pause as Pause) : text.length <= 8 ? "tight" : "beat";
-    const barge = Boolean(row.barge) && text.length <= 16 && turns.length > 0;
+    const shortReaction = text.length <= 8 && !/[?？]/.test(text);
+    const barge = (Boolean(row.barge) || shortReaction) && text.length <= 16 && turns.length > 0;
     turns.push({ speaker, text, pause, barge });
   }
   return turns.slice(0, 40);
