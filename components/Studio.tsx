@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CAST, CAST_PRESETS, DEFAULT_VOICE, SCRIPT_ENGINE, SCRIPT_LABEL, VOICE_HONEST, VOICE_PRESETS, emptyEngine, resolveCast, voiceLabel } from "@/lib/cast";
 import { PLANS } from "@/lib/plan";
+import { estimateSpeechSeconds } from "@/lib/speech";
 import { SAMPLES } from "@/lib/samples";
 import { listEpisodes, loadAudio, saveEpisode, type ShelfMeta } from "@/lib/shelf";
 import type { EngineConfig, JobView, Minutes, SeatCount, SpeakerId, ViewTurn } from "@/lib/types";
@@ -164,6 +165,9 @@ export default function Studio() {
           };
         })
       : activeTurns;
+  const draftEstimate = draft ? estimateSpeechSeconds(listTurns, job?.language || "zh") : 0;
+  const draftShort =
+    draft && job ? draftEstimate < job.minutes * 60 * (job.minutes >= 12 ? 0.8 : 0.55) : false;
   const current = turnIndex >= 0 ? job?.turns[turnIndex] : undefined;
   const liveId = playing || running ? current?.speaker : undefined;
   progressRef.current = job?.progress ?? 0;
@@ -882,6 +886,12 @@ export default function Studio() {
                 </p>
                 {job?.note ? <p className="note">{job.note}</p> : null}
                 {shownWarning ? <p className="warning">{shownWarning}</p> : null}
+                {draft ? (
+                  <p className={draftShort ? "warning" : "note"}>
+                    按字数大约 {fmt(draftEstimate)}，目标 {job?.minutes} 分钟。出声后会改成真实时长。
+                    {draftShort ? " 现在还偏短。可以重写整场。炉边不会用静音把时长补满。" : ""}
+                  </p>
+                ) : null}
                 {job?.error ? <p className="error-line">{job.error}</p> : null}
               </>
             ) : null}
