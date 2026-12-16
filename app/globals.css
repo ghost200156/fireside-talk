@@ -681,6 +681,9 @@ h1 {
   height: 18px;
   margin-top: 2px;
   flex: 0 0 auto;
+  color-scheme: light;
+  accent-color: #8c3b2a;
+  background: #fffdf8;
 }
 
 .fetched { margin: 0 0 8px; }
