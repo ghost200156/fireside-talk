@@ -24,6 +24,19 @@ export function usesChapters(minutes: number): boolean {
   return minutes >= 12;
 }
 
+export function keepWriting(
+  part: number,
+  parts: number,
+  estimateSeconds: number,
+  stopAt: number,
+  now: number,
+  deadline: number,
+): boolean {
+  if (now >= deadline || estimateSeconds >= stopAt) return false;
+  if (part < parts) return true;
+  return part < Math.min(14, parts + 2) && estimateSeconds < stopAt * 0.9;
+}
+
 export function chapterBudget(minutes: number) {
   const parts = Math.min(14, Math.max(4, Math.ceil(minutes / 2.4)));
   return {

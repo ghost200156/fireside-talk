@@ -1,4 +1,4 @@
-import { chapterBudget, parseMinutes, planFor, shortfall, usesChapters } from "../lib/plan.ts";
+import { chapterBudget, keepWriting, parseMinutes, planFor, shortfall, usesChapters } from "../lib/plan.ts";
 import { estimateSpeechSeconds } from "../lib/speech.ts";
 import { articleTitle, sameOpening, windowExcerpt } from "../lib/text.ts";
 
@@ -16,6 +16,11 @@ const halfHour = chapterBudget(30);
 check(halfHour.parts >= 8 && halfHour.parts <= 14, "a half hour is several stretches");
 check(halfHour.stopAt >= 26 * 60 && halfHour.stopAt < 30 * 60, "writing stops just short of padding");
 check(halfHour.warnBelow === 24 * 60, "a half hour warns below 24 minutes");
+check(keepWriting(0, halfHour.parts, 0, halfHour.stopAt, 0, 1000), "the first stretch is written");
+check(!keepWriting(3, halfHour.parts, halfHour.stopAt, halfHour.stopAt, 0, 1000), "writing stops once the budget is reached");
+check(keepWriting(halfHour.parts, halfHour.parts, 20 * 60, halfHour.stopAt, 0, 1000), "a short half hour may add a stretch");
+check(!keepWriting(14, halfHour.parts, 20 * 60, halfHour.stopAt, 0, 1000), "extra stretches stop at fourteen");
+check(!keepWriting(halfHour.parts, halfHour.parts, 20 * 60, halfHour.stopAt, 1000, 1000), "a deadline blocks another stretch");
 
 const quarter = chapterBudget(15);
 check(quarter.parts >= 4 && quarter.parts < halfHour.parts, "15 minutes uses fewer stretches");

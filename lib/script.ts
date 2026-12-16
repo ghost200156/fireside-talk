@@ -1,5 +1,5 @@
 import { castFor, member } from "./cast";
-import { chapterBudget, planFor, usesChapters, type DurationPlan } from "./plan";
+import { chapterBudget, keepWriting, planFor, usesChapters, type DurationPlan } from "./plan";
 import { estimateSpeechSeconds } from "./speech";
 import { remoteComplete } from "./remote";
 import {
@@ -446,19 +446,25 @@ async function writeLong(options: {
   const turns: ScriptTurn[] = [];
   const notes: string[] = [`这场 ${options.minutes} 分钟是分段写成的，声音再接成一集。`];
   let stoppedEarly = false;
-  for (let part = 0; part < budget.parts; part += 1) {
-    if (Date.now() > deadline) {
-      stoppedEarly = true;
-      notes.push("写稿的时间用完了，后面没有再加段。");
+  const stretchCap = Math.min(14, budget.parts + 2);
+  for (let part = 0; part < stretchCap; part += 1) {
+    const spoken = estimateSpeechSeconds(turns, options.language);
+    if (!keepWriting(part, budget.parts, spoken, budget.stopAt, Date.now(), deadline)) {
+      if (Date.now() > deadline && part > 0) {
+        stoppedEarly = true;
+        notes.push("写稿的时间用完了，后面没有再加段。");
+      }
       break;
     }
-    if (estimateSpeechSeconds(turns, options.language) >= budget.stopAt) break;
     let aim = chapters[part];
     if (!aim) {
       aim = options.language === "zh" ? `一个还没吵过的具体反对，不要重复：${chapters.slice(-3).join("；")}` : `A new objection, not a repeat of: ${chapters.slice(-3).join("; ")}`;
       chapters.push(aim);
     }
-    const closing = estimateSpeechSeconds(turns, options.language) >= budget.closeAt || part === budget.parts - 1;
+    const closing =
+      estimateSpeechSeconds(turns, options.language) >= budget.closeAt ||
+      !keepWriting(part + 1, budget.parts, estimateSpeechSeconds(turns, options.language), budget.stopAt, Date.now(), deadline);
+    const slot = `${part + 1}/${Math.max(budget.parts, part + 1)}`;
     const writePiece = async (repair: boolean) => {
       const heard = turns
         .filter((_, index) => index % 3 === 0)
@@ -512,7 +518,7 @@ async function writeLong(options: {
         partPlan.maxTokens,
         (chars) => {
           options.onProgress({
-            detail: `正在写第 ${part + 1}/${budget.parts} 段… ${chars} 字`,
+            detail: `正在写第 ${slot} 段… ${chars} 字`,
             progress: Math.min(0.46, 0.2 + part * 0.02 + Math.min(0.02, chars / 80000)),
             turns,
           });
@@ -529,7 +535,7 @@ async function writeLong(options: {
       piece = await writePiece(false);
       if (spokenAmount(piece, options.language) < minAmount) {
         options.onProgress({
-          detail: `第 ${part + 1}/${budget.parts} 段偏短，正在把这一段写长一点。`,
+          detail: `第 ${slot} 段偏短，正在把这一段写长一点。`,
           progress: Math.min(0.46, 0.22 + part * 0.02),
           turns,
         });
@@ -542,7 +548,7 @@ async function writeLong(options: {
       }
     } catch (error) {
       options.onProgress({
-        detail: `第 ${part + 1}/${budget.parts} 段没有写完，正在重试这一段。`,
+        detail: `第 ${slot} 段没有写完，正在重试这一段。`,
         progress: Math.min(0.46, 0.22 + part * 0.02),
         turns,
       });
@@ -565,7 +571,7 @@ async function writeLong(options: {
     turns.push(...piece);
     const estimate = estimateSpeechSeconds(turns, options.language);
     options.onProgress({
-      detail: `第 ${part + 1}/${budget.parts} 段写好了。按语速大约 ${Math.max(1, Math.round(estimate / 60))} 分钟，目标 ${options.minutes} 分钟。`,
+      detail: `第 ${slot} 段写好了。按语速大约 ${Math.max(1, Math.round(estimate / 60))} 分钟，目标 ${options.minutes} 分钟。`,
       progress: Math.min(0.47, 0.22 + (part + 1) * 0.03),
       turns,
       note: notes[0],
