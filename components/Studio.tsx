@@ -94,6 +94,8 @@ function loadEngine(): EngineConfig {
 export default function Studio() {
   const [article, setArticle] = useState("");
   const [pageUrl, setPageUrl] = useState("");
+  const [sourceTitle, setSourceTitle] = useState("");
+  const articleRef = useRef<HTMLTextAreaElement>(null);
   const [speakers, setSpeakers] = useState<SeatCount>(2);
   const [minutes, setMinutes] = useState<Minutes>(1);
   const [drag, setDrag] = useState(false);
@@ -475,13 +477,18 @@ export default function Studio() {
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string; title?: string; text?: string };
       if (!response.ok || !data.text) {
-        setLocalError(data.error || "这个页面没有取回来。可以把正文贴进来。");
+        setSourceTitle("");
+        setLocalError(data.error || "这个页面没有取回来。正文框可以直接粘贴。");
+        articleRef.current?.focus();
         return;
       }
       setArticle(data.text);
-      setHint(data.title ? `已取回「${data.title}」。正文在左边，可以再改。` : "已取回正文。可以再改，也可以直接开谈。");
+      setSourceTitle((data.title || "").trim());
+      setHint(data.title ? `已取回「${data.title}」。下面是正文，改完再谈。` : "已取回正文。可以再改，也可以直接开谈。");
     } catch {
-      setLocalError("这个页面没有取回来。可以把正文贴进来。");
+      setSourceTitle("");
+      setLocalError("这个页面没有取回来。正文框可以直接粘贴。");
+      articleRef.current?.focus();
     } finally {
       setFetching(false);
     }
@@ -578,7 +585,15 @@ export default function Studio() {
             <p className={localError ? "hint bad" : "hint"} role="status" aria-live="polite">
               {localError || hint}
             </p>
+            {sourceTitle ? (
+              <div className="fetched">
+                <p className="choice-label">取回的标题</p>
+                <p className="fetched-title">{sourceTitle}</p>
+                <p className="field-note">正文预览：{article.replace(/\s+/g, " ").trim().slice(0, 160)}{article.length > 160 ? "…" : ""} 可以在下面改，再开谈。</p>
+              </div>
+            ) : null}
             <textarea
+              ref={articleRef}
               className="manuscript"
               value={article}
               disabled={running}
@@ -631,7 +646,28 @@ export default function Studio() {
                 </button>
               ))}
             </div>
-            {minutes >= 30 ? <p className="field-note">半小时会分成几段来写，写完可以改稿，再合成声音。这一步会比较久。写不满会在这一页说明，不会用静音凑时长。</p> : null}
+            <label className="custom-minutes">
+              自定义
+              <input
+                type="number"
+                min={1}
+                max={45}
+                value={minutes}
+                disabled={running}
+                aria-label="自定义分钟"
+                onChange={(event) => {
+                  const next = Math.round(Number(event.target.value));
+                  if (!Number.isFinite(next)) return;
+                  setMinutes(Math.min(45, Math.max(1, next)));
+                }}
+              />
+              分钟
+            </label>
+            {minutes >= 12 ? (
+              <p className="field-note">
+                {minutes} 分钟会先列提纲，再一段一段写。某一段失败会重试一次。写完可以改稿，再合成声音。写不满会在这一页说明，不会用静音凑时长。
+              </p>
+            ) : null}
             <div className="people-head">
               <p className="choice-label">这一桌的人</p>
               <button type="button" className="texty" onClick={() => setPeopleOpen((open) => !open)} disabled={running}>
@@ -670,7 +706,7 @@ export default function Studio() {
             <div className="sheet-foot">
               <div className="quiet">
                 {SAMPLES.map((sample) => (
-                  <button key={sample.id} type="button" onClick={() => setArticle(sample.text)} disabled={running}>
+                  <button key={sample.id} type="button" onClick={() => { setArticle(sample.text); setSourceTitle(""); }} disabled={running}>
                     {sample.label}
                   </button>
                 ))}
