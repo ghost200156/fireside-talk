@@ -143,6 +143,7 @@ export default function Studio() {
   const savedIds = useRef(new Set<string>());
   const followRef = useRef(true);
   const programmaticScroll = useRef(false);
+  const prefsReady = useRef(false);
   turnsRef.current = activeTurns;
   durationRef.current = activeDuration;
   peaksRef.current = activePeaks;
@@ -192,6 +193,10 @@ export default function Studio() {
   }, []);
 
   useEffect(() => {
+    if (!prefsReady.current) {
+      prefsReady.current = true;
+      return;
+    }
     window.localStorage.setItem(PREF_KEY, JSON.stringify({ speakers, minutes }));
   }, [speakers, minutes]);
 
