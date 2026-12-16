@@ -16,22 +16,49 @@ export const PLANS: DurationPlan[] = [
   { minutes: 3, label: "3 分钟", minTurns: 14, maxTurns: 18, maxTokens: 1700, line: "mid" },
   { minutes: 5, label: "5 分钟", minTurns: 20, maxTurns: 26, maxTokens: 2400, line: "mid" },
   { minutes: 8, label: "8 分钟", minTurns: 28, maxTurns: 36, maxTokens: 3200, line: "long" },
-  { minutes: 30, label: "30 分钟", minTurns: 12, maxTurns: 16, maxTokens: 2200, line: "long" },
+  { minutes: 15, label: "15 分钟", minTurns: 8, maxTurns: 12, maxTokens: 1600, line: "long" },
+  { minutes: 30, label: "30 分钟", minTurns: 10, maxTurns: 14, maxTokens: 2000, line: "long" },
 ];
 
+export function usesChapters(minutes: number): boolean {
+  return minutes >= 12;
+}
+
+export function chapterBudget(minutes: number) {
+  const parts = Math.min(14, Math.max(4, Math.ceil(minutes / 2.4)));
+  return {
+    parts,
+    stopAt: minutes * 60 * 0.92,
+    closeAt: minutes * 60 * 0.78,
+    warnBelow: minutes * 60 * 0.8,
+    deadlineMs: Math.min(75, 14 + minutes * 1.7) * 60 * 1000,
+  };
+}
+
 export function planFor(minutes: Minutes): DurationPlan {
-  return PLANS.find((item) => item.minutes === minutes) ?? PLANS[0];
+  const found = PLANS.find((item) => item.minutes === minutes);
+  if (found) return found;
+  const line: LineShape = minutes <= 2 ? "short" : minutes <= 8 ? "mid" : "long";
+  const turns = Math.round(8 + minutes * 3);
+  return {
+    minutes,
+    label: `${minutes} 分钟`,
+    minTurns: Math.min(34, Math.max(8, turns - 4)),
+    maxTurns: Math.min(40, Math.max(12, turns)),
+    maxTokens: Math.min(3200, 800 + minutes * 260),
+    line,
+  };
 }
 
 export function parseMinutes(value: unknown): Minutes {
-  const n = Number(value);
-  if (n === 1 || n === 3 || n === 5 || n === 8 || n === 30) return n;
-  return 1;
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n)) return 1;
+  return Math.min(45, Math.max(1, n));
 }
 
 export function shortfall(actualSeconds: number, minutes: Minutes): string {
   const target = minutes * 60;
-  const ratio = minutes >= 30 ? 0.8 : 0.55;
+  const ratio = usesChapters(minutes) ? 0.8 : 0.55;
   if (!Number.isFinite(actualSeconds) || actualSeconds >= target * ratio) return "";
   const whole = Math.max(1, Math.round(actualSeconds));
   const mins = Math.floor(whole / 60);

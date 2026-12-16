@@ -191,8 +191,8 @@ async function run(job: Job) {
       status: "draft",
       stage: "改稿",
       detail:
-        job.minutes >= 30
-          ? "半小时的稿子分段写好了。可以改句子，再让他们开口。出声会按真实时长再量一次。"
+        job.minutes >= 12
+          ? `${job.minutes} 分钟的稿子是分段写好的。可以改句子，再让他们开口。出声会按真实时长再量一次。`
           : "稿子写好了。可以改一句，也可以直接让他们开口。",
       progress: 0.5,
       speakingIndex: null,

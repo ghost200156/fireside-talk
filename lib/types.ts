@@ -2,7 +2,7 @@ export type SpeakerId = "lin" | "zhou" | "chen" | "shen" | "jiang" | "su";
 export type Pause = "tight" | "beat" | "think";
 export type Lang = "zh" | "en";
 export type SeatCount = 2 | 3 | 4 | 5 | 6;
-export type Minutes = 1 | 3 | 5 | 8 | 30;
+export type Minutes = number;
 export type ScriptProvider = "local" | "openai";
 export type VoiceProvider = "kokoro" | "zipvoice" | "openai";
 
