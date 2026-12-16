@@ -1,0 +1,22 @@
+{
+  "name": "fireside-talk",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "next": "^15.5.7",
+    "node-llama-cpp": "3.22.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "sherpa-onnx-node": "2.0.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "typescript": "^5.8.0"
+  }
+}

@@ -1,3 +1,22 @@
-# New repo
+# 炉边
 
-This repo was created by a Cursor cloud agent.
+把一篇文章变成两到三个人的对谈播客。界面是中文。文章可以是中文或英文。
+
+文稿和声音都在本机用开源模型生成，不需要 API key，也不会走付费接口。
+
+- 文稿：Qwen3-4B-Instruct-2507（Q4_K_M，Apache-2.0）
+- 中文声音：Kokoro 82M v1.1-zh（Apache-2.0），说话人 zf_022、zm_010、zf_078
+- 英文声音：Kokoro 82M v0.19（Apache-2.0），说话人 af_bella、am_michael、bf_emma
+
+这些声音是神经网络合成的，不是真人录音。听感比机械朗读自然，但换气、抢话和情绪仍不如真人。
+
+## 运行
+
+```bash
+npm install
+npm run dev
+```
+
+第一次生成会把模型下载到 `models/`（大约 3GB）。如果目录里已经有模型，就直接用。模型文件不进 git。
+
+人数默认 2，可以选 3。长文会先分段抽出要点再谈，页面上会写明进度；抽不出来或某句合成失败时会停下来说明原因。

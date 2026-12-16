@@ -1,0 +1,10 @@
+node_modules
+.next
+models
+data
+tmp
+*.log
+.DS_Store
+tsconfig.tsbuildinfo
+*.wav
+*.mp3

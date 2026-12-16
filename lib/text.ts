@@ -1,0 +1,186 @@
+import type { Lang, Pause, ScriptTurn, SpeakerId } from "./types";
+
+const MIN_CHARS = 40;
+const MAX_CHARS = 12000;
+
+export function cleanArticle(raw: string): string {
+  return raw
+    .replace(/\r\n/g, "\n")
+    .replace(/\u0000/g, "")
+    .replace(/```[a-z]*\n?/gi, "")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+export function articleProblem(article: string): string | null {
+  const text = article.trim();
+  if (!text) return "先放一篇文章。";
+  if (text.length < MIN_CHARS) return "再多给一点。太短的话，他们还没坐下就谈完了。";
+  if (text.length > MAX_CHARS) {
+    return `这篇有 ${text.length} 字，炉边收到 ${MAX_CHARS} 字。请先删短一点，长文会抽要点再谈，但再长就会装不进模型。`;
+  }
+  return null;
+}
+
+export function detectLanguage(text: string): Lang {
+  const cjk = (text.match(/[\u4e00-\u9fff]/g) ?? []).length;
+  const latin = (text.match(/[A-Za-z]/g) ?? []).length;
+  if (cjk === 0 && latin === 0) return "zh";
+  return cjk >= latin * 0.4 ? "zh" : "en";
+}
+
+export function splitChunks(text: string, size: number): string[] {
+  const parts = text.split(/\n+/);
+  const chunks: string[] = [];
+  let current = "";
+  const push = () => {
+    const trimmed = current.trim();
+    if (trimmed) chunks.push(trimmed);
+    current = "";
+  };
+  for (const part of parts) {
+    if (part.length > size) {
+      push();
+      for (let index = 0; index < part.length; index += size) {
+        chunks.push(part.slice(index, index + size));
+      }
+      continue;
+    }
+    if (current && current.length + part.length + 1 > size) push();
+    current = current ? `${current}\n${part}` : part;
+  }
+  push();
+  return chunks.length ? chunks : [text.trim()];
+}
+
+export function selectPoints(points: string[]): string[] {
+  const clean = points.map((point) => point.trim()).filter((point) => point.length >= 4);
+  if (clean.length <= 8) return clean;
+  const indexes = [0, 1, 2, Math.floor(clean.length / 2), clean.length - 3, clean.length - 2, clean.length - 1];
+  const unique = [...new Set(indexes.filter((index) => index >= 0 && index < clean.length))];
+  return unique.map((index) => clean[index]);
+}
+
+export function cleanSpeech(text: string, lang: Lang): string {
+  let line = text
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/[「」“”"‘’*_#`]/g, "")
+    .replace(/(^|\s)'+|'+(\s|$)/g, "$1$2")
+    .replace(/[—–―]+/g, lang === "zh" ? "，" : ", ")
+    .replace(/……+/g, "，")
+    .replace(/\.{3,}/g, ", ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (lang === "zh") {
+    line = line.replace(/(?<=[\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])/g, "");
+  }
+  if (!line) return "";
+  if (lang === "zh" && !/[。！？，、]$/.test(line)) line += "。";
+  if (lang === "en" && !/[.!?]$/.test(line)) line += ".";
+  return line;
+}
+
+export function splitSpeech(text: string, lang: Lang): string[] {
+  const limit = lang === "zh" ? 48 : 220;
+  if (text.length <= limit) return [text];
+  const pieces = text.split(lang === "zh" ? /(?<=[。！？；])/ : /(?<=[.!?;])\s+/);
+  const lines: string[] = [];
+  let current = "";
+  for (const piece of pieces) {
+    if (!piece.trim()) continue;
+    if (current && current.length + piece.length > limit) {
+      lines.push(current.trim());
+      current = piece;
+    } else {
+      current += piece;
+    }
+  }
+  if (current.trim()) lines.push(current.trim());
+  const flattened: string[] = [];
+  for (const line of lines) {
+    if (line.length <= limit + 12) {
+      flattened.push(line);
+      continue;
+    }
+    for (let index = 0; index < line.length; index += limit) {
+      const slice = line.slice(index, index + limit).trim();
+      if (slice) flattened.push(slice);
+    }
+  }
+  return flattened.filter(Boolean);
+}
+
+const SPEAKERS: SpeakerId[] = ["lin", "zhou", "chen"];
+const PAUSES: Pause[] = ["tight", "beat", "think"];
+
+export function normalizeTurns(raw: unknown, speakers: 2 | 3): ScriptTurn[] {
+  const record = raw && typeof raw === "object" ? (raw as { turns?: unknown; title?: unknown }) : {};
+  const list = Array.isArray(record.turns) ? record.turns : Array.isArray(raw) ? raw : [];
+  const allowed = new Set(SPEAKERS.slice(0, speakers));
+  const turns: ScriptTurn[] = [];
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const speaker = String(row.speaker ?? "").toLowerCase() as SpeakerId;
+    if (!allowed.has(speaker)) continue;
+    let text = String(row.text ?? "")
+      .replace(/^(林晚|周屿|陈予|lin wan|zhou yu|chen yu)\s*[:：]\s*/i, "")
+      .replace(/^(lin|zhou|chen)\s*[:：]\s*/i, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!text || text.length < 1) continue;
+    if (/^(大家好|欢迎收听|欢迎来到|hello everyone|welcome to the show|welcome back)[.!！。]?$/i.test(text)) {
+      continue;
+    }
+    const pause = PAUSES.includes(row.pause as Pause) ? (row.pause as Pause) : text.length <= 8 ? "tight" : "beat";
+    const barge = Boolean(row.barge) && text.length <= 16 && turns.length > 0;
+    turns.push({ speaker, text, pause, barge });
+  }
+  return turns.slice(0, 36);
+}
+
+export function readTitle(raw: unknown, fallback: string): string {
+  const record = raw && typeof raw === "object" ? (raw as { title?: unknown }) : {};
+  const title = String(record.title ?? "")
+    .replace(/[《》#*"“”]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!title) return fallback;
+  return title.slice(0, 28);
+}
+
+export function validateTurns(turns: ScriptTurn[], speakers: 2 | 3, lang: Lang = "zh"): string | null {
+  if (turns.length < 8) return "short";
+  const used = new Set(turns.map((turn) => turn.speaker));
+  if (used.size < Math.min(speakers, 2)) return "speakers";
+  if (speakers === 3 && used.size < 3) return "speakers";
+  const questions = turns.filter((turn) => /[?？]/.test(turn.text)).length;
+  if (questions < 2) return "questions";
+  const shorts = turns.filter((turn) =>
+    lang === "en" ? turn.text.trim().split(/\s+/).filter(Boolean).length <= 5 : turn.text.length <= 12,
+  ).length;
+  if (shorts < 2) return "flat";
+  return null;
+}
+
+export function warningFor(problem: string | null): string {
+  if (problem === "short") return "这版对谈偏短，不过已经能听。";
+  if (problem === "speakers") return "有一位这次话少了一些。";
+  if (problem === "questions") return "这版追问少了一些，更像顺着往下谈。";
+  if (problem === "flat") return "有几句偏长，听的时候能感觉到。";
+  return "";
+}
+
+export function excerpt(text: string, amount: number): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= amount) return trimmed;
+  return trimmed.slice(0, amount).trim();
+}
+
+export function ending(text: string, amount: number): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= amount) return trimmed;
+  return trimmed.slice(-amount).trim();
+}
