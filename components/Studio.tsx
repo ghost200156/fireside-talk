@@ -143,6 +143,7 @@ export default function Studio() {
   const [follow, setFollow] = useState(true);
   const [rate, setRate] = useState(1);
   const [localError, setLocalError] = useState("");
+  const [pending, setPending] = useState("");
   const [hint, setHint] = useState("");
   const [job, setJob] = useState<JobView | null>(null);
   const [clock, setClock] = useState(0);
@@ -514,57 +515,79 @@ export default function Studio() {
   }
 
   async function generate() {
+    if (pending || running) return;
+    setPending("generate");
     setLocalError("");
     setBrowsing(false);
     setLibrary(null);
-    const response = await fetch("/api/generate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ article, speakers, minutes, engine, host, cast: choices.slice(0, speakers) }),
-    });
-    const data = (await response.json().catch(() => ({}))) as { error?: string; job?: JobView };
-    if (!response.ok || !data.job) {
-      setLocalError(data.error || "没有开始。");
-      return;
+    try {
+      const response = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ article, speakers, minutes, engine, host, cast: choices.slice(0, speakers) }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string; job?: JobView };
+      if (!response.ok || !data.job) {
+        setLocalError(data.error || "没有开始。");
+        return;
+      }
+      timeRef.current = 0;
+      setClock(0);
+      setTurnIndex(-1);
+      setPlaying(false);
+      setJob(data.job);
+    } catch {
+      setLocalError("没有连上炉边。页面还在的话，再试一次。");
+    } finally {
+      setPending("");
     }
-    timeRef.current = 0;
-    setClock(0);
-    setTurnIndex(-1);
-    setPlaying(false);
-    setJob(data.job);
   }
 
   async function speakNow() {
-    if (!job) return;
+    if (!job || pending || running) return;
+    setPending("speak");
     setLocalError("");
     setBrowsing(false);
-    const response = await fetch(`/api/jobs/${job.id}/speak`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ turns: editedTurns() }),
-    });
-    const data = (await response.json().catch(() => ({}))) as { error?: string; job?: JobView };
-    if (!response.ok || !data.job) {
-      setLocalError(data.error || "还不能出声。");
-      return;
+    try {
+      const response = await fetch(`/api/jobs/${job.id}/speak`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ turns: editedTurns() }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string; job?: JobView };
+      if (!response.ok || !data.job) {
+        setLocalError(data.error || "还不能出声。稿子还在，可以再点一次。");
+        return;
+      }
+      setJob(data.job);
+    } catch {
+      setLocalError("出声的请求没有送出去。稿子还在，可以再点一次。");
+    } finally {
+      setPending("");
     }
-    setJob(data.job);
   }
 
   async function rewrite(index: number) {
-    if (!job) return;
+    if (!job || pending || running) return;
+    setPending("rewrite");
     setLocalError("");
-    const response = await fetch(`/api/jobs/${job.id}/rewrite`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ index, turns: editedTurns() }),
-    });
-    const data = (await response.json().catch(() => ({}))) as { error?: string; job?: JobView };
-    if (!response.ok || !data.job) {
-      setLocalError(data.error || "这一句没有重写。");
-      return;
+    try {
+      const response = await fetch(`/api/jobs/${job.id}/rewrite`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ index, turns: editedTurns() }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string; job?: JobView };
+      if (!response.ok || !data.job) {
+        setLocalError(data.error || "这一句没有重写。可以再试一次。");
+        return;
+      }
+      setJob(data.job);
+    } catch {
+      setLocalError("这一句没有改成。可以再试一次。");
+    } finally {
+      setPending("");
     }
-    setJob(data.job);
   }
 
   async function previewSeat(choice: Choice) {
@@ -973,8 +996,8 @@ export default function Studio() {
                 </label>
                 <p className={problem ? "hint bad" : "hint"}>{problem}</p>
               </div>
-              <button type="button" className={running ? "seal busy" : "seal"} onClick={() => (draft ? void speakNow() : void generate())} disabled={running || (!draft && (count < 40 || count > 12000))}>
-                {running ? "在谈" : draft ? "出声" : job?.status === "done" && !browsing ? "再谈" : "开谈"}
+              <button type="button" className={running || pending ? "seal busy" : "seal"} onClick={() => (draft ? void speakNow() : void generate())} disabled={running || Boolean(pending) || (!draft && (count < 40 || count > 12000))}>
+                {running || pending === "generate" || pending === "speak" ? "在谈" : draft ? "出声" : job?.status === "done" && !browsing ? "再谈" : "开谈"}
               </button>
             </div>
           </section>
@@ -1065,12 +1088,14 @@ export default function Studio() {
                       seek((event.clientX - rect.left) / rect.width);
                     }}
                     onKeyDown={(event) => {
+                      if (event.key === "ArrowRight" || event.key === "ArrowLeft" || event.key === "Home" || event.key === "End" || event.key === " " || event.key === "Enter") {
+                        event.preventDefault();
+                      }
                       if (event.key === "ArrowRight") skip(15);
                       if (event.key === "ArrowLeft") skip(-15);
                       if (event.key === "Home") seek(0);
                       if (event.key === "End") seek(1);
                       if (event.key === " " || event.key === "Enter") {
-                        event.preventDefault();
                         const audio = audioRef.current;
                         if (!audio) return;
                         if (audio.paused) void audio.play();
