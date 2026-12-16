@@ -758,8 +758,10 @@ h1 {
 .transport > button, .follow {
   border: 0;
   background: transparent;
-  color: rgba(244, 239, 228, 0.72);
-  font-size: 13px;
+  color: rgba(244, 239, 228, 0.92);
+  font-size: 15px;
+  padding: 8px 2px;
+  min-height: 36px;
 }
 
 .rates {
@@ -788,9 +790,10 @@ h1 {
 .rates button {
   border: 0;
   background: transparent;
-  color: rgba(244, 239, 228, 0.45);
-  font-size: 12px;
-  padding: 2px 0;
+  color: rgba(244, 239, 228, 0.78);
+  font-size: 14px;
+  padding: 8px 2px;
+  min-height: 36px;
 }
 
 .rates button.on { color: var(--amber); }
