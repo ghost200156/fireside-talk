@@ -260,6 +260,7 @@ h1 {
 .settings h2 { margin: 0; font-family: var(--serif); font-weight: 600; font-size: 36px; }
 .settings h3 { margin: 22px 0 8px; font-family: var(--serif); font-weight: 600; font-size: 22px; }
 .settings-lead, .field-note { color: var(--muted); font-size: 14px; line-height: 1.6; }
+.probe { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 8px 0; }
 .fields { display: grid; gap: 12px; margin-top: 8px; }
 .fields label { display: grid; gap: 4px; font-size: 13px; letter-spacing: 0.08em; }
 .fields input {
@@ -359,6 +360,7 @@ h1 {
   position: absolute;
   top: 0;
   bottom: 0;
+  left: 0;
   width: 28%;
   background: linear-gradient(90deg, transparent, rgba(255, 236, 210, 0.9), transparent);
   animation: gleam 1.4s ease-in-out infinite;
@@ -641,8 +643,8 @@ h1 {
 }
 
 @keyframes gleam {
-  from { left: -30%; }
-  to { left: 110%; }
+  from { transform: translateX(-120%); }
+  to { transform: translateX(420%); }
 }
 
 .custom-minutes {

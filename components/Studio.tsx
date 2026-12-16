@@ -105,6 +105,7 @@ export default function Studio() {
   const [drag, setDrag] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [probe, setProbe] = useState("");
   const [engine, setEngine] = useState<EngineConfig>(emptyEngine());
   const [choices, setChoices] = useState<Choice[]>(defaultChoices);
   const [peopleOpen, setPeopleOpen] = useState(false);
@@ -378,6 +379,26 @@ export default function Studio() {
 
   function updateVoice(partial: Partial<EngineConfig["voice"]>) {
     persist({ ...engine, voice: { ...engine.voice, ...partial } });
+  }
+
+  async function testConnection(kind: "script" | "voice") {
+    const side = kind === "script" ? engine.script : engine.voice;
+    if (!side.endpoint.trim()) {
+      setProbe("先填写接口地址。什么都不填，就继续用本机的开源模型。");
+      return;
+    }
+    setProbe(kind === "script" ? "正在试文稿接口…" : "正在试声音接口…");
+    try {
+      const response = await fetch("/api/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ endpoint: side.endpoint, apiKey: side.apiKey }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { detail?: string; error?: string };
+      setProbe(data.detail || data.error || "没有连上。");
+    } catch {
+      setProbe("没有连上。密钥还在这台浏览器里。");
+    }
   }
 
   function persistChoices(next: Choice[]) {
@@ -1165,12 +1186,32 @@ export default function Studio() {
               ) : null}
             </section>
             <p className="field-note">密钥只留在这台浏览器里，随这一次生成发出。炉边不保存它。兼容接口必须是公网地址，本机和内网不会去连。费用由那个服务向你收取。</p>
+            {engine.script.provider === "openai" || engine.voice.provider === "openai" ? (
+              <div className="probe">
+                {engine.script.provider === "openai" ? (
+                  <button type="button" className="texty" onClick={() => void testConnection("script")}>
+                    试文稿接口
+                  </button>
+                ) : null}
+                {engine.voice.provider === "openai" ? (
+                  <button type="button" className="texty" onClick={() => void testConnection("voice")}>
+                    试声音接口
+                  </button>
+                ) : null}
+                {probe ? (
+                  <p className="field-note" role="status">
+                    {probe}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             <button
               type="button"
               className="texty"
               onClick={() => {
                 window.localStorage.removeItem(STORAGE_KEY);
                 setEngine(emptyEngine());
+                setProbe("");
               }}
             >
               恢复默认的开源模型

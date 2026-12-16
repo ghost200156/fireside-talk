@@ -153,6 +153,34 @@ export async function remoteSpeech(options: {
   return wav;
 }
 
+export async function probeEndpoint(endpoint: string, apiKey: string): Promise<void> {
+  const base = endpoint
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\/chat\/completions$/i, "")
+    .replace(/\/audio\/speech$/i, "");
+  const url = await assertPublicHttpUrl(`${base}/models`);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "GET",
+      redirect: "manual",
+      signal: AbortSignal.timeout(12_000),
+      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (/abort|timeout/i.test(message)) throw new Error("接口太久没有回应。");
+    if (/内网|本机|拒绝|地址/.test(message)) throw error;
+    throw new Error("接口没有连上。");
+  }
+  if (response.status >= 300 && response.status < 400) throw new Error("接口把请求转到了别处，炉边没有跟着走。");
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    throw new Error(`没有连上（HTTP ${response.status}）。${safeMessage(body, apiKey)}`.trim());
+  }
+}
+
 export function openAiVoices(spec: string, fallback: string[]): string[] {
   const parts = spec
     .split(/[,，]/)
