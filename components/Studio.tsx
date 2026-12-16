@@ -1183,7 +1183,7 @@ export default function Studio() {
                               </option>
                             ))}
                           </select>
-                          <button type="button" className="texty" disabled={running} onClick={(event) => { event.stopPropagation(); void rewrite(index); }}>
+                          <button type="button" className="texty" disabled={running || Boolean(pending)} onClick={(event) => { event.stopPropagation(); void rewrite(index); }}>
                             重写这句
                           </button>
                           <button type="button" className="texty" disabled={listTurns.length <= 4} onClick={(event) => { event.stopPropagation(); deleteLine(index); }}>
@@ -1207,10 +1207,10 @@ export default function Studio() {
             )}
             {draft ? (
               <div className="actions">
-                <button type="button" className="download" onClick={() => void speakNow()} disabled={running}>
+                <button type="button" className="download" onClick={() => void speakNow()} disabled={running || Boolean(pending)}>
                   让他们开口
                 </button>
-                <button type="button" className="texty" onClick={() => void generate()} disabled={running || count < 40}>
+                <button type="button" className="texty" onClick={() => void generate()} disabled={running || Boolean(pending) || count < 40}>
                   重写整场
                 </button>
                 <button type="button" className="texty" onClick={downloadTranscript}>
