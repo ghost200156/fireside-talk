@@ -792,8 +792,9 @@ h1 {
   background: transparent;
   color: rgba(244, 239, 228, 0.78);
   font-size: 14px;
-  padding: 8px 2px;
+  padding: 8px 6px;
   min-height: 36px;
+  min-width: 44px;
 }
 
 .rates button.on { color: var(--amber); }
