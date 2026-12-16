@@ -12,7 +12,7 @@ export type DurationPlan = {
 };
 
 export const PLANS: DurationPlan[] = [
-  { minutes: 1, label: "1 分钟", minTurns: 14, maxTurns: 18, maxTokens: 1500, line: "short" },
+  { minutes: 1, label: "1 分钟", minTurns: 16, maxTurns: 22, maxTokens: 1700, line: "short" },
   { minutes: 3, label: "3 分钟", minTurns: 14, maxTurns: 18, maxTokens: 1700, line: "mid" },
   { minutes: 5, label: "5 分钟", minTurns: 20, maxTurns: 26, maxTokens: 2400, line: "mid" },
   { minutes: 8, label: "8 分钟", minTurns: 28, maxTurns: 36, maxTokens: 3200, line: "long" },
