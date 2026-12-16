@@ -5,7 +5,7 @@ import { CAST, CAST_PRESETS, DEFAULT_VOICE, SCRIPT_ENGINE, SCRIPT_LABEL, VOICE_H
 import { PLANS } from "@/lib/plan";
 import { estimateSpeechSeconds } from "@/lib/speech";
 import { SAMPLES } from "@/lib/samples";
-import { listEpisodes, loadAudio, saveEpisode, type ShelfMeta } from "@/lib/shelf";
+import { forgetEpisode, listEpisodes, loadAudio, saveEpisode, type ShelfMeta } from "@/lib/shelf";
 import type { EngineConfig, JobView, Minutes, SeatCount, SpeakerId, ViewTurn } from "@/lib/types";
 
 const STAGES = ["准备", "对谈", "改稿", "出声", "完成"];
@@ -493,6 +493,20 @@ export default function Studio() {
       return;
     }
     setJob(data.job);
+  }
+
+  async function forgetSaved(id: string) {
+    await forgetEpisode(id).catch(() => undefined);
+    if (library?.id === id) {
+      setBrowsing(false);
+      setLibrary(null);
+      setAudioSrc((current) => {
+        if (current.startsWith("blob:")) URL.revokeObjectURL(current);
+        return "";
+      });
+      setPlaying(false);
+    }
+    setShelf(await listEpisodes().catch(() => []));
   }
 
   async function openSaved(id: string) {
@@ -1069,12 +1083,17 @@ export default function Studio() {
                 <p className="choice-label">最近听过</p>
                 <div className="tickets">
                   {shelf.map((item) => (
-                    <button key={item.id} type="button" className={browsing && library?.id === item.id ? "ticket on" : "ticket"} onClick={() => void openSaved(item.id)}>
-                      <strong>{item.title || "未名"}</strong>
-                      <small>
-                        {fmt(item.duration)} · {item.minutes} 分钟的目标
-                      </small>
-                    </button>
+                    <div key={item.id} className={browsing && library?.id === item.id ? "ticket on" : "ticket"}>
+                      <button type="button" onClick={() => void openSaved(item.id)}>
+                        <strong>{item.title || "未名"}</strong>
+                        <small>
+                          {fmt(item.duration)} · {item.minutes} 分钟的目标
+                        </small>
+                      </button>
+                      <button type="button" className="texty" onClick={() => void forgetSaved(item.id)}>
+                        移出
+                      </button>
+                    </div>
                   ))}
                 </div>
                 <p className="field-note">这几集存在这台浏览器里，刷新还在。炉边不把它们放到服务器上。</p>

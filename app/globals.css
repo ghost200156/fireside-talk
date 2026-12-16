@@ -784,6 +784,10 @@ h1 {
 .shelf { margin-top: 18px; }
 .tickets { display: flex; flex-wrap: wrap; gap: 8px; }
 .ticket {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   text-align: left;
   border: 1px solid rgba(244, 239, 228, 0.16);
   background: transparent;
@@ -791,6 +795,7 @@ h1 {
   padding: 8px 10px;
   min-width: 140px;
 }
+.ticket > button:first-child { border: 0; background: transparent; color: inherit; text-align: left; padding: 0; }
 .ticket strong, .ticket small { display: block; }
 .ticket small { color: rgba(244, 239, 228, 0.5); margin-top: 2px; }
 .ticket.on { border-color: var(--amber); }

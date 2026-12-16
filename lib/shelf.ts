@@ -61,6 +61,16 @@ export async function listEpisodes(): Promise<ShelfMeta[]> {
   return rows;
 }
 
+export async function forgetEpisode(id: string): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 export async function loadAudio(id: string): Promise<Blob | null> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
