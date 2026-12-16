@@ -665,6 +665,16 @@ h1 {
   padding: 2px 0;
 }
 
+.host-toggle {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 4px 0 10px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
 .fetched { margin: 0 0 8px; }
 .fetched-title {
   margin: 4px 0;

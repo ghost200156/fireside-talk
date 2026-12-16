@@ -106,6 +106,42 @@ export const VOICE_PRESETS: VoicePreset[] = [
   { id: "crisp", label: "中音 · 利落", zh: { sid: 66, speed: 1.02 }, en: { sid: 4, speed: 1.03 }, openai: "echo" },
 ];
 
+function seat(id: SpeakerId, name: string, role: string, habit: string, voice: string, speed = 1): CastChoice {
+  return { id, name, role, habit, voice, speed };
+}
+
+export const CAST_PRESETS: { id: string; label: string; people: CastChoice[] }[] = [
+  {
+    id: "fireside",
+    label: "炉边原班",
+    people: CAST.map((person) => seat(person.id, person.name, person.role, person.habit, DEFAULT_VOICE[person.id])),
+  },
+  {
+    id: "review",
+    label: "评审桌",
+    people: [
+      seat("lin", "林晚", "问清要决定什么", "先问这一步到底要决定什么，句子短。", "high-fast"),
+      seat("zhou", "周屿", "要一个证据", "先承认有道理，再用但是指出缺了哪条证据。", "low-slow", 0.9),
+      seat("chen", "陈予", "拿出失败过的一次", "不谈原则，只讲一个已经失败过的具体例子。", "bright"),
+      seat("shen", "沈酌", "收成一个条件", "把两边收成一个可以执行的条件，不开玩笑。", "mid-steady"),
+      seat("jiang", "江迟", "别急着说对齐", "话少，听到对齐就问还没说的那句。", "low-quick"),
+      seat("su", "苏小满", "说出不踏实", "常用我听着，讲听完哪里还不踏实，不讲道理。", "high-soft", 0.9),
+    ],
+  },
+  {
+    id: "night",
+    label: "夜读",
+    people: [
+      seat("lin", "林晚", "只问一个词", "一次只问一个没懂的词，不把问题铺开。", "high-soft", 0.9),
+      seat("zhou", "周屿", "指出一句过满", "声音低，指出文章里一句说得太满的话。", "low-deep", 0.9),
+      seat("chen", "陈予", "想起一个夜里", "把道理换成一个夜里能看见的场景。", "bright"),
+      seat("shen", "沈酌", "收成一句", "先接住半句，再把两个人的意思收成一句。", "mid-steady"),
+      seat("jiang", "江迟", "先别说懂了", "不附和，爱说先别急着说懂。", "low-quick"),
+      seat("su", "苏小满", "留下听感", "从我听着起头，只说感受，不给结论。", "high-soft"),
+    ],
+  },
+];
+
 export const DEFAULT_VOICE: Record<SpeakerId, string> = {
   lin: "high-fast",
   zhou: "low-slow",
@@ -118,9 +154,21 @@ export const DEFAULT_VOICE: Record<SpeakerId, string> = {
 export type CastChoice = {
   id: SpeakerId;
   name: string;
+  role: string;
   habit: string;
   voice: string;
+  speed: number;
 };
+
+function cleanSpeed(value: unknown): number {
+  const n = Number(value);
+  if (n === 0.9 || n === 1 || n === 1.08) return n;
+  return 1;
+}
+
+function pace(base: number, rate: number): number {
+  return Math.min(1.16, Math.max(0.84, Math.round(base * rate * 100) / 100));
+}
 
 function cleanLabel(value: unknown, max: number): string {
   return String(value ?? "")
@@ -142,18 +190,23 @@ export function resolveCast(count: SeatCount, raw: unknown): CastMember[] {
       | undefined;
     if (!found) return person;
     const name = cleanLabel(found.name, 12) || person.name;
+    const role = cleanLabel(found.role, 24) || person.role;
     const habit = cleanLabel(found.habit, 90) || person.habit;
     const preset = VOICE_PRESETS.find((item) => item.id === found.voice);
+    const rate = cleanSpeed(found.speed);
     const seal = [...name].slice(-1)[0] || person.seal;
+    const zh = preset?.zh ?? person.zh;
+    const en = preset?.en ?? person.en;
     return {
       ...person,
       name,
       seal,
+      role,
       habit,
       habitEn: habit !== person.habit ? habit : person.habitEn,
-      timbre: preset?.label ?? person.timbre,
-      zh: preset?.zh ?? person.zh,
-      en: preset?.en ?? person.en,
+      timbre: `${preset?.label ?? person.timbre}${rate === 1 ? "" : rate < 1 ? " · 再慢一点" : " · 再快一点"}`,
+      zh: { sid: zh.sid, speed: pace(zh.speed, rate) },
+      en: { sid: en.sid, speed: pace(en.speed, rate) },
       openaiVoice: preset?.openai ?? person.openaiVoice,
     };
   });

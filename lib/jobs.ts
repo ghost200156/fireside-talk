@@ -21,6 +21,7 @@ type Job = {
   minutes: Minutes;
   engine: EngineConfig;
   cast: CastMember[];
+  host: boolean;
   script: ScriptTurn[];
   title: string;
   language: Lang;
@@ -166,6 +167,7 @@ async function run(job: Job) {
       article,
       speakers: job.speakers,
       cast: job.cast,
+      host: job.host,
       minutes: job.minutes,
       engine: job.engine,
       onProgress: (progress) => {
@@ -183,7 +185,7 @@ async function run(job: Job) {
     patch(job, {
       title: script.title,
       language: script.language,
-      note: script.note,
+      note: [script.note, job.host ? `${job.cast[0]?.name || "第一位"}负责开场，收束时再把谈过的一点说回来。` : ""].filter(Boolean).join(" "),
       warning: script.warning,
       script: script.turns,
       engineVoice: voiceLabel(script.language, job.engine.voice.provider),
@@ -360,7 +362,7 @@ export function rewriteJob(id: string, index: number, rawTurns: unknown): { job?
   return { job };
 }
 
-export function startJob(article: string, speakers: SeatCount, minutes: Minutes, engine: EngineConfig, cast: CastMember[]): { job: Job; error?: string } {
+export function startJob(article: string, speakers: SeatCount, minutes: Minutes, engine: EngineConfig, cast: CastMember[], host = false): { job: Job; error?: string } {
   if (store.active) {
     return { job: [...store.jobs.values()].find((item) => item.status === "running") as Job, error: "这一桌还在谈。等这一集结束，再开始下一集。" };
   }
@@ -376,6 +378,7 @@ export function startJob(article: string, speakers: SeatCount, minutes: Minutes,
     minutes,
     engine,
     cast,
+    host,
     script: [],
     title: "",
     language,

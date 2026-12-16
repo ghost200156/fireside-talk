@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CAST, DEFAULT_VOICE, SCRIPT_ENGINE, SCRIPT_LABEL, VOICE_HONEST, VOICE_PRESETS, emptyEngine, resolveCast, voiceLabel } from "@/lib/cast";
+import { CAST, CAST_PRESETS, DEFAULT_VOICE, SCRIPT_ENGINE, SCRIPT_LABEL, VOICE_HONEST, VOICE_PRESETS, emptyEngine, resolveCast, voiceLabel } from "@/lib/cast";
 import { PLANS } from "@/lib/plan";
 import { SAMPLES } from "@/lib/samples";
 import { listEpisodes, loadAudio, saveEpisode, type ShelfMeta } from "@/lib/shelf";
@@ -12,11 +12,12 @@ const SEATS: SeatCount[] = [2, 3, 4, 5, 6];
 const RATES = [0.75, 1, 1.25, 1.5, 2];
 const STORAGE_KEY = "lubian-engine";
 const CAST_KEY = "lubian-cast";
+const HOST_KEY = "lubian-host";
 
-type Choice = { id: SpeakerId; name: string; habit: string; voice: string };
+type Choice = { id: SpeakerId; name: string; role: string; habit: string; voice: string; speed: number };
 
 function defaultChoices(): Choice[] {
-  return CAST.map((person) => ({ id: person.id, name: person.name, habit: person.habit, voice: DEFAULT_VOICE[person.id] }));
+  return CAST.map((person) => ({ id: person.id, name: person.name, role: person.role, habit: person.habit, voice: DEFAULT_VOICE[person.id], speed: 1 }));
 }
 
 function motionOK() {
@@ -60,11 +61,14 @@ function loadChoices(): Choice[] {
       const found = saved.find((item) => item && item.id === person.id) as Partial<Choice> | undefined;
       if (!found) return person;
       const voice = VOICE_PRESETS.some((item) => item.id === found.voice) ? String(found.voice) : person.voice;
+      const speed = found.speed === 0.9 || found.speed === 1.08 ? found.speed : 1;
       return {
         id: person.id,
         name: String(found.name || person.name).slice(0, 12),
+        role: String(found.role || person.role).slice(0, 24),
         habit: String(found.habit || person.habit).slice(0, 90),
         voice,
+        speed,
       };
     });
   } catch {
@@ -104,6 +108,7 @@ export default function Studio() {
   const [engine, setEngine] = useState<EngineConfig>(emptyEngine());
   const [choices, setChoices] = useState<Choice[]>(defaultChoices);
   const [peopleOpen, setPeopleOpen] = useState(false);
+  const [host, setHost] = useState(false);
   const [shelf, setShelf] = useState<ShelfMeta[]>([]);
   const [browsing, setBrowsing] = useState(false);
   const [library, setLibrary] = useState<ShelfMeta | null>(null);
@@ -165,6 +170,7 @@ export default function Studio() {
   useEffect(() => {
     setEngine(loadEngine());
     setChoices(loadChoices());
+    setHost(window.localStorage.getItem(HOST_KEY) === "1");
     listEpisodes()
       .then(setShelf)
       .catch(() => undefined);
@@ -417,7 +423,7 @@ export default function Studio() {
     const response = await fetch("/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ article, speakers, minutes, engine, cast: choices.slice(0, speakers) }),
+      body: JSON.stringify({ article, speakers, minutes, engine, host, cast: choices.slice(0, speakers) }),
     });
     const data = (await response.json().catch(() => ({}))) as { error?: string; job?: JobView };
     if (!response.ok || !data.job) {
@@ -730,8 +736,27 @@ export default function Studio() {
             </div>
             {peopleOpen ? (
               <div className="people">
+                <div className="seats" role="radiogroup" aria-label="一组预设的人">
+                  {CAST_PRESETS.map((preset) => (
+                    <button key={preset.id} type="button" className="seat" disabled={running} onClick={() => persistChoices(preset.people)}>
+                      <strong>{preset.label}</strong>
+                    </button>
+                  ))}
+                </div>
+                <label className="host-toggle">
+                  <input
+                    type="checkbox"
+                    checked={host}
+                    disabled={running}
+                    onChange={(event) => {
+                      setHost(event.target.checked);
+                      window.localStorage.setItem(HOST_KEY, event.target.checked ? "1" : "0");
+                    }}
+                  />
+                  第一位负责开场，收束时把谈过的一点说回来
+                </label>
                 {cast.map((person) => {
-                  const choice = choices.find((item) => item.id === person.id) ?? { id: person.id, name: person.name, habit: person.habit, voice: DEFAULT_VOICE[person.id] };
+                  const choice = choices.find((item) => item.id === person.id) ?? defaultChoices().find((item) => item.id === person.id)!;
                   return (
                     <div key={person.id} className="person">
                       <label>
@@ -739,8 +764,20 @@ export default function Studio() {
                         <input value={choice.name} maxLength={12} disabled={running} onChange={(event) => patchChoice(person.id, { name: event.target.value })} />
                       </label>
                       <label>
+                        在这场里做什么
+                        <input value={choice.role} maxLength={24} disabled={running} onChange={(event) => patchChoice(person.id, { role: event.target.value })} />
+                      </label>
+                      <label>
                         说话的样子
                         <input value={choice.habit} maxLength={90} disabled={running} onChange={(event) => patchChoice(person.id, { habit: event.target.value })} />
+                      </label>
+                      <label>
+                        语速
+                        <select value={String(choice.speed)} disabled={running} onChange={(event) => patchChoice(person.id, { speed: Number(event.target.value) })}>
+                          <option value="0.9">慢一点</option>
+                          <option value="1">原来的速度</option>
+                          <option value="1.08">快一点</option>
+                        </select>
                       </label>
                       <label>
                         音色
