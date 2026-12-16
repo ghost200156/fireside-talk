@@ -110,6 +110,15 @@ function seat(id: SpeakerId, name: string, role: string, habit: string, voice: s
   return { id, name, role, habit, voice, speed };
 }
 
+export const DEFAULT_VOICE: Record<SpeakerId, string> = {
+  lin: "high-fast",
+  zhou: "low-slow",
+  chen: "bright",
+  shen: "mid-steady",
+  jiang: "low-quick",
+  su: "high-soft",
+};
+
 export const CAST_PRESETS: { id: string; label: string; people: CastChoice[] }[] = [
   {
     id: "fireside",
@@ -141,15 +150,6 @@ export const CAST_PRESETS: { id: string; label: string; people: CastChoice[] }[]
     ],
   },
 ];
-
-export const DEFAULT_VOICE: Record<SpeakerId, string> = {
-  lin: "high-fast",
-  zhou: "low-slow",
-  chen: "bright",
-  shen: "mid-steady",
-  jiang: "low-quick",
-  su: "high-soft",
-};
 
 export type CastChoice = {
   id: SpeakerId;
