@@ -26,6 +26,7 @@ check(!keepWriting(halfHour.parts, halfHour.parts, 20 * 60, halfHour.stopAt, 100
 const quarter = chapterBudget(15);
 check(quarter.parts >= 4 && quarter.parts < halfHour.parts, "15 minutes uses fewer stretches");
 
+check(planFor(1).minTurns === 14 && planFor(1).maxTurns === 18, "a one minute episode is allowed more than fourteen lines");
 check(planFor(8).maxTurns === 36, "an 8 minute plan is one sitting");
 check(planFor(20).minutes === 20 && planFor(20).maxTurns <= 40, "an unlisted length still has a plan");
 
