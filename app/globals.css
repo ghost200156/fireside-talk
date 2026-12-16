@@ -292,7 +292,7 @@ h1 {
 .quiet button, .texty {
   background: none;
   border: 0;
-  padding: 0;
+  padding: 6px 0;
   color: var(--cinnabar);
   text-decoration: underline;
   text-underline-offset: 4px;
@@ -676,6 +676,13 @@ h1 {
   line-height: 1.5;
 }
 
+.host-toggle input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex: 0 0 auto;
+}
+
 .fetched { margin: 0 0 8px; }
 .fetched-title {
   margin: 4px 0;
@@ -711,7 +718,7 @@ h1 {
   font-size: 13px;
 }
 
-.person input, .person select, .line-edit textarea {
+.person input, .person select, .person textarea, .line-edit textarea {
   width: 100%;
   border: 0;
   border-bottom: 1px solid var(--line);
@@ -721,6 +728,11 @@ h1 {
   font-size: 16px;
   line-height: 1.6;
   padding: 4px 0;
+}
+
+.person textarea {
+  min-height: 3.2em;
+  resize: vertical;
 }
 
 .line-edit textarea {

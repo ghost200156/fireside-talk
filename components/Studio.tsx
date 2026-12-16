@@ -104,6 +104,7 @@ export default function Studio() {
   const articleRef = useRef<HTMLTextAreaElement>(null);
   const [speakers, setSpeakers] = useState<SeatCount>(2);
   const [minutes, setMinutes] = useState<Minutes>(1);
+  const [minuteDraft, setMinuteDraft] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -762,7 +763,10 @@ export default function Studio() {
                   role="radio"
                   aria-checked={minutes === plan.minutes}
                   className={minutes === plan.minutes ? "seat on" : "seat"}
-                  onClick={() => setMinutes(plan.minutes)}
+                  onClick={() => {
+                    setMinutes(plan.minutes);
+                    setMinuteDraft(null);
+                  }}
                   disabled={running}
                 >
                   <strong>{plan.label}</strong>
@@ -775,20 +779,28 @@ export default function Studio() {
                 type="number"
                 min={1}
                 max={45}
-                value={minutes}
+                inputMode="numeric"
+                value={minuteDraft ?? String(minutes)}
                 disabled={running}
                 aria-label="自定义分钟"
                 onChange={(event) => {
-                  const next = Math.round(Number(event.target.value));
-                  if (!Number.isFinite(next)) return;
-                  setMinutes(Math.min(45, Math.max(1, next)));
+                  const raw = event.target.value;
+                  if (raw !== "" && !/^\d{1,2}$/.test(raw)) return;
+                  setMinuteDraft(raw);
+                  const next = Math.round(Number(raw));
+                  if (next >= 1 && next <= 45) setMinutes(next);
+                }}
+                onBlur={() => {
+                  const next = Math.round(Number(minuteDraft ?? minutes));
+                  setMinutes((Number.isFinite(next) ? Math.min(45, Math.max(1, next)) : 1) as Minutes);
+                  setMinuteDraft(null);
                 }}
               />
               分钟
             </label>
             {minutes >= 12 ? (
               <p className="field-note">
-                {minutes} 分钟会先列提纲，再一段一段写。某一段失败会重试一次。写完可以改稿，再合成声音。写不满会在这一页说明，不会用静音凑时长。
+                {minutes} 分钟会先列提纲，再一段一段写。某一段失败会重试一次。计划写完仍然偏短，还会再补一段。写完可以改稿，再合成声音。不到目标九成会在这一页说明，不会用静音凑时长。
               </p>
             ) : null}
             <div className="people-head">
@@ -832,7 +844,7 @@ export default function Studio() {
                       </label>
                       <label>
                         说话的样子
-                        <input value={choice.habit} maxLength={90} disabled={running} onChange={(event) => patchChoice(person.id, { habit: event.target.value })} />
+                        <textarea rows={2} value={choice.habit} maxLength={90} disabled={running} onChange={(event) => patchChoice(person.id, { habit: event.target.value })} />
                       </label>
                       <label>
                         语速
