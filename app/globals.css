@@ -807,6 +807,10 @@ h1 {
   .sheet { padding-left: 22px; }
   h1 { font-size: 72px; }
   .script { max-height: 480px; }
+  .fetched-title { font-size: 20px; }
+  .player { grid-template-columns: 56px minmax(0, 1fr); }
+  .transport, .line-tools, .tickets { width: 100%; }
+  .ticket { min-width: 0; flex: 1 1 160px; }
   .footer { display: flex; flex-direction: column; }
 }
 
