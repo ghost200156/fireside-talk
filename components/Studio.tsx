@@ -125,6 +125,8 @@ export default function Studio() {
   const [speakers, setSpeakers] = useState<SeatCount>(2);
   const [minutes, setMinutes] = useState<Minutes>(1);
   const [minuteDraft, setMinuteDraft] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState<SpeakerId | null>(null);
+  const previewAudio = useRef<HTMLAudioElement | null>(null);
   const [drag, setDrag] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -540,6 +542,35 @@ export default function Studio() {
     setJob(data.job);
   }
 
+  async function previewSeat(choice: Choice) {
+    if (previewing || running) return;
+    setPreviewing(choice.id);
+    setLocalError("");
+    const lang = /[A-Za-z]/.test(article) && !/[\u4e00-\u9fff]/.test(article) ? "en" : "zh";
+    try {
+      const response = await fetch("/api/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ voice: choice.voice, speed: choice.speed, lang }),
+      });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        setLocalError(data.error || "这一句没有读出来。");
+        return;
+      }
+      const url = URL.createObjectURL(await response.blob());
+      previewAudio.current?.pause();
+      const audio = new Audio(url);
+      previewAudio.current = audio;
+      audio.onended = () => URL.revokeObjectURL(url);
+      await audio.play();
+    } catch {
+      setLocalError("这一句没有读出来。");
+    } finally {
+      setPreviewing(null);
+    }
+  }
+
   async function forgetSaved(id: string) {
     rememberDismissed(id);
     await forgetEpisode(id).catch(() => undefined);
@@ -821,7 +852,7 @@ export default function Studio() {
             </label>
             {minutes >= 12 ? (
               <p className="field-note">
-                {minutes} 分钟会先列提纲，再一段一段写。某一段失败会重试一次。计划写完仍然偏短，还会再补一段。写完可以改稿，再合成声音。不到目标九成会在这一页说明，不会用静音凑时长。
+                {minutes} 分钟会先列提纲，再一段一段写。某一段失败会重试一次。计划写完仍然偏短，还会再补几段，直到接近目标。写完可以改稿，再合成声音。不到目标九成会在这一页说明，不会用静音凑时长。
               </p>
             ) : null}
             <div className="people-head">
@@ -851,6 +882,7 @@ export default function Studio() {
                   />
                   第一位负责开场，收束时把谈过的一点说回来
                 </label>
+                <p className="field-note">听一句只用 Kokoro，说固定的一句，不写稿。正在生成时不能试听。</p>
                 {cast.map((person) => {
                   const choice = choices.find((item) => item.id === person.id) ?? defaultChoices().find((item) => item.id === person.id)!;
                   return (
@@ -885,6 +917,9 @@ export default function Studio() {
                           ))}
                         </select>
                       </label>
+                      <button type="button" className="texty" disabled={running || previewing !== null} onClick={() => void previewSeat(choice)}>
+                        {previewing === choice.id ? "在读这一句…" : `听${choice.name || person.name}一句`}
+                      </button>
                     </div>
                   );
                 })}

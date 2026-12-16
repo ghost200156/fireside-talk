@@ -170,6 +170,12 @@ function pace(base: number, rate: number): number {
   return Math.min(1.16, Math.max(0.84, Math.round(base * rate * 100) / 100));
 }
 
+export function previewVoice(voiceId: unknown, rate: unknown, lang: Lang): { sid: number; speed: number } {
+  const preset = VOICE_PRESETS.find((item) => item.id === voiceId) ?? VOICE_PRESETS[0];
+  const base = lang === "en" ? preset.en : preset.zh;
+  return { sid: base.sid, speed: pace(base.speed, cleanSpeed(rate)) };
+}
+
 function cleanLabel(value: unknown, max: number): string {
   return String(value ?? "")
     .replace(/[\u0000-\u001f]/g, "")

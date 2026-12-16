@@ -1,3 +1,4 @@
+import { previewVoice } from "../lib/cast.ts";
 import { chapterBudget, keepWriting, parseMinutes, planFor, shortfall, usesChapters } from "../lib/plan.ts";
 import { estimateSpeechSeconds } from "../lib/speech.ts";
 import { articleTitle, normalizeTurns, sameOpening, tidyLine, windowExcerpt } from "../lib/text.ts";
@@ -42,6 +43,9 @@ const measured = Array.from({ length: 171 }, (_, index) => ({
 }));
 const measuredEstimate = estimateSpeechSeconds(measured, "zh");
 check(Math.abs(measuredEstimate - 1473.5) < 20, `measured half hour estimated ${measuredEstimate}`);
+check(previewVoice("low-slow", 1, "zh").sid === 74, "a low voice previews the low Chinese timbre");
+check(previewVoice("high-fast", 1, "en").sid === 1, "an English preview uses the English timbre");
+check(previewVoice("missing", 0.9, "zh").speed < previewVoice("high-fast", 1.08, "zh").speed, "preview speed follows the seat");
 const english = estimateSpeechSeconds([{ text: "one two three four five" }, { text: "six seven eight" }], "en");
 check(english > 2 && english < 6, `English rate was ${english}`);
 

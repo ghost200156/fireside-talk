@@ -406,3 +406,20 @@ export async function writeEpisode(options: {
   await writeFile(file, encodeWav(options.samples, options.sampleRate));
   return { file, ext: "wav" };
 }
+
+const PREVIEW_LINE = {
+  zh: "不是，有效是模糊的。",
+  en: "Not quite. The point is still open.",
+} as const;
+
+export async function previewLine(options: {
+  modelDir: string;
+  lang: Lang;
+  voice: { sid: number; speed: number };
+}): Promise<Buffer> {
+  const { sherpa, tts } = await getTts(options.modelDir, "kokoro", options.lang);
+  const audio = speak(sherpa, tts, PREVIEW_LINE[options.lang], options.voice, 0.2);
+  const sampleRate = audio.sampleRate || 24000;
+  const samples = trimSilence(Float32Array.from(audio.samples), sampleRate);
+  return encodeWav(samples, sampleRate);
+}
