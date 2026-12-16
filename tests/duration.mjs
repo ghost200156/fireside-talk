@@ -1,6 +1,6 @@
 import { chapterBudget, parseMinutes, planFor, shortfall, usesChapters } from "../lib/plan.ts";
 import { estimateSpeechSeconds } from "../lib/speech.ts";
-import { windowExcerpt } from "../lib/text.ts";
+import { articleTitle, windowExcerpt } from "../lib/text.ts";
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -38,5 +38,16 @@ const source = "甲".repeat(100) + "乙".repeat(100) + "丙".repeat(100);
 check(windowExcerpt(source, 0, 3, 50).startsWith("甲"), "the first stretch reads the opening");
 check(windowExcerpt(source, 2, 3, 50).includes("丙"), "the last stretch reads the ending");
 check(!windowExcerpt(source, 0, 3, 50).includes("丙"), "the opening stretch does not skip to the end");
+
+check(
+  articleTitle('<meta property="og:title" content="夜里的桌子">') === "夜里的桌子",
+  "og title with property first",
+);
+check(
+  articleTitle('<meta content="Do Things that Don&#39;t Scale" property="og:title">') === "Do Things that Don't Scale",
+  "og title with content first",
+);
+check(articleTitle("<title>播客 - 维基百科，自由的百科全书</title>") === "播客", "wikipedia suffix is dropped");
+check(articleTitle("<title></title><p>没有标题</p>") === "", "missing title stays empty");
 
 console.log("duration checks ok");

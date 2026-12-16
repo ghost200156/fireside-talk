@@ -1,4 +1,5 @@
 import { assertPublicHttpUrl } from "./net";
+import { articleTitle } from "./text";
 
 const MAX_BYTES = 1_500_000;
 
@@ -75,16 +76,6 @@ function pickBody(html: string): string {
   return body;
 }
 
-function readTitle(html: string): string {
-  const og = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1];
-  const titled = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "";
-  return decodeEntities(og || titled)
-    .replace(/\s+/g, " ")
-    .replace(/\s*[-|–—].{0,24}(维基百科|Wikipedia).*$/i, "")
-    .trim()
-    .slice(0, 80);
-}
-
 async function pull(url: URL, hops = 0): Promise<{ type: string; body: Buffer }> {
   if (hops > 4) throw new Error("这个链接跳转太多次了。可以把正文贴进来。");
   const checked = await assertPublicHttpUrl(url.toString());
@@ -145,7 +136,7 @@ export async function fetchArticle(raw: string): Promise<{ title: string; text: 
     const fromParagraphs = paragraphs(region);
     const text = fromParagraphs.length >= 200 ? fromParagraphs : toText(region);
     if (text.length < 40) throw new Error("这个页面几乎没有正文。可以换一个链接，或把文字贴进来。");
-    return { title: readTitle(html), text: text.slice(0, 12000) };
+    return { title: articleTitle(html), text: text.slice(0, 12000) };
   }
   const text = html.replace(/\u0000/g, "").trim();
   if (text.length < 40) throw new Error("这个页面几乎没有正文。可以换一个链接，或把文字贴进来。");

@@ -173,6 +173,39 @@ export function warningFor(problem: string | null): string {
   return "";
 }
 
+function decodeTitle(value: string): string {
+  return value
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_, code: string) => {
+      const n = Number(code);
+      return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : "";
+    });
+}
+
+export function articleTitle(html: string): string {
+  const meta = html.match(/<meta\b[^>]*>/gi) ?? [];
+  let og = "";
+  for (const tag of meta) {
+    if (!/\b(?:property|name)=["']og:title["']/i.test(tag)) continue;
+    const content = tag.match(/\bcontent=["']([^"']*)["']/i)?.[1];
+    if (content) {
+      og = content;
+      break;
+    }
+  }
+  const titled = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "";
+  return decodeTitle(og || titled)
+    .replace(/\s+/g, " ")
+    .replace(/\s*[-|–—].{0,40}(维基百科|Wikipedia).*$/i, "")
+    .trim()
+    .slice(0, 80);
+}
+
 export function excerpt(text: string, amount: number): string {
   const trimmed = text.trim();
   if (trimmed.length <= amount) return trimmed;
