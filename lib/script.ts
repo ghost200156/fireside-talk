@@ -410,7 +410,7 @@ async function writeLong(options: {
     maxTokens: options.minutes >= 24 ? 2000 : 1600,
     line: "long",
   };
-  const stretch = options.language === "zh" ? (options.minutes >= 24 ? [700, 1100] : [480, 760]) : [180, 280];
+  const stretch = options.language === "zh" ? (options.minutes >= 24 ? [860, 1200] : [520, 820]) : [200, 320];
   const cast = seated(options.speakers, options.cast);
   const minAmount = options.language === "zh" ? Math.round(stretch[0] * 0.8) : Math.round(stretch[0] * 0.75);
   options.onProgress({
@@ -446,7 +446,7 @@ async function writeLong(options: {
   const turns: ScriptTurn[] = [];
   const notes: string[] = [`这场 ${options.minutes} 分钟是分段写成的，声音再接成一集。`];
   let stoppedEarly = false;
-  const stretchCap = Math.min(14, budget.parts + 2);
+  const stretchCap = Math.min(16, budget.parts + 4);
   for (let part = 0; part < stretchCap; part += 1) {
     const spoken = estimateSpeechSeconds(turns, options.language);
     if (!keepWriting(part, budget.parts, spoken, budget.stopAt, Date.now(), deadline)) {

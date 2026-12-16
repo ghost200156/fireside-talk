@@ -34,16 +34,16 @@ export function keepWriting(
 ): boolean {
   if (now >= deadline || estimateSeconds >= stopAt) return false;
   if (part < parts) return true;
-  return part < Math.min(14, parts + 2) && estimateSeconds < stopAt * 0.9;
+  return part < Math.min(16, parts + 4);
 }
 
 export function chapterBudget(minutes: number) {
   const parts = Math.min(14, Math.max(4, Math.ceil(minutes / 2.4)));
   return {
     parts,
-    stopAt: minutes * 60 * 0.92,
-    closeAt: minutes * 60 * 0.78,
-    warnBelow: minutes * 60 * 0.8,
+    stopAt: minutes * 60,
+    closeAt: minutes * 60 * 0.88,
+    warnBelow: minutes * 60 * 0.9,
     deadlineMs: Math.min(75, 14 + minutes * 1.7) * 60 * 1000,
   };
 }

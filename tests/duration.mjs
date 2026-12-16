@@ -14,12 +14,12 @@ check(usesChapters(12) && usesChapters(15) && usesChapters(30) && !usesChapters(
 
 const halfHour = chapterBudget(30);
 check(halfHour.parts >= 8 && halfHour.parts <= 14, "a half hour is several stretches");
-check(halfHour.stopAt >= 26 * 60 && halfHour.stopAt < 30 * 60, "writing stops just short of padding");
-check(halfHour.warnBelow === 24 * 60, "a half hour warns below 24 minutes");
+check(halfHour.stopAt === 30 * 60, "a half hour keeps writing until the target");
+check(halfHour.warnBelow === 27 * 60, "a half hour warns below 27 minutes");
 check(keepWriting(0, halfHour.parts, 0, halfHour.stopAt, 0, 1000), "the first stretch is written");
 check(!keepWriting(3, halfHour.parts, halfHour.stopAt, halfHour.stopAt, 0, 1000), "writing stops once the budget is reached");
 check(keepWriting(halfHour.parts, halfHour.parts, 20 * 60, halfHour.stopAt, 0, 1000), "a short half hour may add a stretch");
-check(!keepWriting(14, halfHour.parts, 20 * 60, halfHour.stopAt, 0, 1000), "extra stretches stop at fourteen");
+check(!keepWriting(16, halfHour.parts, 20 * 60, halfHour.stopAt, 0, 1000), "extra stretches stop at sixteen");
 check(!keepWriting(halfHour.parts, halfHour.parts, 20 * 60, halfHour.stopAt, 1000, 1000), "a deadline blocks another stretch");
 
 const quarter = chapterBudget(15);
@@ -36,7 +36,12 @@ check(shortfall(40, 1) === "", "a one minute episode can be a little short");
 
 const turns = Array.from({ length: 10 }, () => ({ text: "字".repeat(38) }));
 const seconds = estimateSpeechSeconds(turns, "zh");
-check(seconds > 90 && seconds < 130, `Chinese rate was ${seconds}`);
+check(seconds > 75 && seconds < 100, `Chinese rate was ${seconds}`);
+const measured = Array.from({ length: 171 }, (_, index) => ({
+  text: "字".repeat(38 + (index < 6549 - 171 * 38 ? 1 : 0)),
+}));
+const measuredEstimate = estimateSpeechSeconds(measured, "zh");
+check(Math.abs(measuredEstimate - 1473.5) < 20, `measured half hour estimated ${measuredEstimate}`);
 const english = estimateSpeechSeconds([{ text: "one two three four five" }, { text: "six seven eight" }], "en");
 check(english > 2 && english < 6, `English rate was ${english}`);
 
