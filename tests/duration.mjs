@@ -1,5 +1,6 @@
 import { chapterBudget, parseMinutes, planFor, shortfall, usesChapters } from "../lib/plan.ts";
 import { estimateSpeechSeconds } from "../lib/speech.ts";
+import { windowExcerpt } from "../lib/text.ts";
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -32,5 +33,10 @@ const seconds = estimateSpeechSeconds(turns, "zh");
 check(seconds > 90 && seconds < 130, `Chinese rate was ${seconds}`);
 const english = estimateSpeechSeconds([{ text: "one two three four five" }, { text: "six seven eight" }], "en");
 check(english > 2 && english < 6, `English rate was ${english}`);
+
+const source = "甲".repeat(100) + "乙".repeat(100) + "丙".repeat(100);
+check(windowExcerpt(source, 0, 3, 50).startsWith("甲"), "the first stretch reads the opening");
+check(windowExcerpt(source, 2, 3, 50).includes("丙"), "the last stretch reads the ending");
+check(!windowExcerpt(source, 0, 3, 50).includes("丙"), "the opening stretch does not skip to the end");
 
 console.log("duration checks ok");

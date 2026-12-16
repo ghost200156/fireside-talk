@@ -6,6 +6,7 @@ import {
   detectLanguage,
   ending,
   excerpt,
+  windowExcerpt,
   normalizeTurns,
   readTitle,
   selectPoints,
@@ -500,7 +501,9 @@ async function writeLong(options: {
               ? "上一版太短，或者在重复。请重写这一段，把例子说具体，不要沿用刚才的句子。"
               : "The previous stretch was too short or repetitive. Rewrite it with a new example."
             : "",
-          options.language === "zh" ? `文章里相关的一段：\n${excerpt(options.article, 700)}` : `Passage:\n${excerpt(options.article, 900)}`,
+          options.language === "zh"
+            ? `文章里这一段要对着看的原文：\n${windowExcerpt(options.article, part, budget.parts, 700)}`
+            : `Passage for this stretch:\n${windowExcerpt(options.article, part, budget.parts, 900)}`,
         ]
           .filter(Boolean)
           .join("\n\n"),

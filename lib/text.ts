@@ -179,6 +179,14 @@ export function excerpt(text: string, amount: number): string {
   return trimmed.slice(0, amount).trim();
 }
 
+export function windowExcerpt(text: string, part: number, parts: number, amount: number): string {
+  const trimmed = text.replace(/\s+/g, " ").trim();
+  if (trimmed.length <= amount) return trimmed;
+  const last = Math.max(1, parts - 1);
+  const start = Math.round((Math.min(Math.max(part, 0), last) / last) * (trimmed.length - amount));
+  return trimmed.slice(start, start + amount).trim();
+}
+
 export function ending(text: string, amount: number): string {
   const trimmed = text.trim();
   if (trimmed.length <= amount) return trimmed;
