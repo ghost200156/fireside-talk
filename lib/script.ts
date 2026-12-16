@@ -576,7 +576,6 @@ async function writeLong(options: {
       turns,
       note: notes[0],
     });
-    if (closing) break;
   }
   if (turns.length < 8) throw new Error(`${options.minutes} 分钟的稿子没有写出来。可以改短一点再试，或再开一次。`);
   const estimate = estimateSpeechSeconds(turns, options.language);
