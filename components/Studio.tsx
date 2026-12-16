@@ -385,7 +385,7 @@ export default function Studio() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest("input, textarea, select, button, a")) return;
+      if (target?.closest("input, textarea, select, button, a, .script li")) return;
       if (target?.getAttribute("role") === "slider") return;
       const audio = audioRef.current;
       if (!audio || !audioSrc) return;
@@ -1155,8 +1155,19 @@ export default function Studio() {
                     key={draft ? `line-${index}` : `${turn.speaker}-${index}-${turn.text.slice(0, 12)}`}
                     className={index === turnIndex ? "active" : ""}
                     style={{ animationDelay: `${Math.min(index, 12) * 30}ms` }}
+                    tabIndex={turn.end > turn.start ? 0 : undefined}
+                    role={turn.end > turn.start ? "button" : undefined}
+                    aria-label={turn.end > turn.start ? `${turn.name}，跳到这句` : undefined}
                     onClick={() => {
                       if (turn.end > turn.start) seek((turn.start + 0.05) / (activeDuration || 1), index);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.target !== event.currentTarget) return;
+                      if (turn.end <= turn.start) return;
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        seek((turn.start + 0.05) / (activeDuration || 1), index);
+                      }
                     }}
                   >
                     <span className="bar" style={{ background: turn.ink }} />
