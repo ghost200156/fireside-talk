@@ -232,7 +232,8 @@ h1 {
   padding: 8px 0;
 }
 
-.url-row input:focus { outline: none; border-bottom-color: var(--ink); }
+.url-row input:focus { border-bottom-color: var(--ink); }
+.url-row input:focus:not(:focus-visible) { outline: none; }
 
 .settings-open { align-self: end; justify-self: end; }
 
@@ -273,7 +274,8 @@ h1 {
   letter-spacing: 0;
   padding: 6px 0;
 }
-.fields input:focus { outline: none; border-bottom-color: var(--ink); }
+.fields input:focus { border-bottom-color: var(--ink); }
+.fields input:focus:not(:focus-visible) { outline: none; }
 
 .sheet-foot {
   display: flex;
@@ -388,9 +390,11 @@ h1 {
   letter-spacing: 0.14em;
 }
 
-.stages li.done { color: rgba(244, 239, 228, 0.78); }
+.stages li { opacity: 0.55; transition: opacity 0.4s ease; }
+.stages li.done { color: rgba(244, 239, 228, 0.78); opacity: 0.85; }
 .stages li.now {
   color: var(--amber);
+  opacity: 1;
   animation: ember 1.6s ease-in-out infinite;
 }
 
@@ -463,8 +467,18 @@ h1 {
 .stamp:nth-child(6) .portrait { transform: rotate(-3deg); }
 
 .stamp.live .portrait {
-  box-shadow: 0 0 0 7px rgba(224, 161, 90, 0.1);
+  position: relative;
   transform: rotate(0deg) scale(1.06);
+}
+
+.stamp.live .portrait::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border: 1px solid currentColor;
+  opacity: 0.55;
+  pointer-events: none;
+  animation: ember 1.8s ease-in-out infinite;
 }
 
 .idle p, .colophon {

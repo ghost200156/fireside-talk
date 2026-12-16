@@ -382,6 +382,31 @@ export default function Studio() {
   }, [rate, audioSrc]);
 
   useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest("input, textarea, select, button, a")) return;
+      if (target?.getAttribute("role") === "slider") return;
+      const audio = audioRef.current;
+      if (!audio || !audioSrc) return;
+      if (event.key === " " || event.key === "k" || event.key === "K") {
+        event.preventDefault();
+        if (audio.paused) void audio.play();
+        else audio.pause();
+        return;
+      }
+      if (event.key === "ArrowRight") {
+        event.preventDefault();
+        skip(15);
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        skip(-15);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [audioSrc, activeDuration]);
+
+  useEffect(() => {
     if (browsing) return;
     if (job?.audioExt) setAudioSrc(`/api/jobs/${job.id}/audio`);
     else if (job && job.status !== "done") setAudioSrc("");
@@ -701,6 +726,7 @@ export default function Studio() {
   }
 
   const problem = count > 12000 ? `超过 12000 字了，现在是 ${count} 字。` : count > 0 && count < 40 ? "再多写一点，他们才坐得下来。" : "";
+  const emptyDesk = !count && !localError && !hint && !running && !draft && !browsing;
   const voice = job?.engineVoice || voiceLabel(job?.language || "zh", engine.voice.provider);
   const scriptLabel = job?.engineScript || SCRIPT_LABEL;
   const honest = job?.voiceNote || VOICE_HONEST;
@@ -758,8 +784,8 @@ export default function Studio() {
                 {fetching ? "在取" : "取回"}
               </button>
             </form>
-            <p className={localError ? "hint bad" : "hint"} role="status" aria-live="polite">
-              {localError || hint}
+            <p className={localError ? "hint bad" : "hint"} role={localError ? "alert" : "status"} aria-live={localError ? "assertive" : "polite"}>
+              {localError || hint || (emptyDesk ? "先贴一篇文章，或取一个链接。四十个字以上才能开谈。" : "")}
             </p>
             {sourceTitle ? (
               <div className="fetched">
@@ -991,14 +1017,14 @@ export default function Studio() {
                   {job?.detail}
                 </p>
                 {job?.note ? <p className="note">{job.note}</p> : null}
-                {shownWarning ? <p className="warning">{shownWarning}</p> : null}
+                {shownWarning ? <p className="warning" role="status">{shownWarning}</p> : null}
                 {draft ? (
                   <p className={draftShort ? "warning" : "note"}>
                     按字数大约 {fmt(draftEstimate)}，目标 {job?.minutes} 分钟。出声后会改成真实时长。
                     {draftShort ? " 现在还偏短。可以重写整场。炉边不会用静音把时长补满。" : ""}
                   </p>
                 ) : null}
-                {job?.error ? <p className="error-line">{job.error}</p> : null}
+                {job?.error ? <p className="error-line" role="alert">{job.error}</p> : null}
               </>
             ) : null}
             {audioSrc && activeDuration ? (
@@ -1041,6 +1067,15 @@ export default function Studio() {
                     onKeyDown={(event) => {
                       if (event.key === "ArrowRight") skip(15);
                       if (event.key === "ArrowLeft") skip(-15);
+                      if (event.key === "Home") seek(0);
+                      if (event.key === "End") seek(1);
+                      if (event.key === " " || event.key === "Enter") {
+                        event.preventDefault();
+                        const audio = audioRef.current;
+                        if (!audio) return;
+                        if (audio.paused) void audio.play();
+                        else audio.pause();
+                      }
                     }}
                   >
                     <canvas ref={canvasRef} />
@@ -1050,15 +1085,15 @@ export default function Studio() {
                     <span>{fmt(activeDuration)}</span>
                   </div>
                   <div className="transport">
-                    <button type="button" onClick={() => skip(-15)}>
+                    <button type="button" aria-label="后退 15 秒" onClick={() => skip(-15)}>
                       −15 秒
                     </button>
-                    <button type="button" onClick={() => skip(15)}>
+                    <button type="button" aria-label="前进 15 秒" onClick={() => skip(15)}>
                       +15 秒
                     </button>
-                    <div className="rates" role="radiogroup" aria-label="播放速度">
+                    <div className="rates" role="group" aria-label="播放速度">
                       {RATES.map((value) => (
-                        <button key={value} type="button" className={rate === value ? "on" : ""} onClick={() => setRate(value)}>
+                        <button key={value} type="button" className={rate === value ? "on" : ""} aria-pressed={rate === value} onClick={() => setRate(value)}>
                           {value === 1 ? "原速" : `${value}×`}
                         </button>
                       ))}
