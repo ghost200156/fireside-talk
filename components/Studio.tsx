@@ -1024,7 +1024,7 @@ export default function Studio() {
                 {listTurns.map((turn, index) => (
                   <li
                     id={`turn-${index}`}
-                    key={`${turn.speaker}-${index}-${turn.text.slice(0, 12)}`}
+                    key={draft ? `line-${index}` : `${turn.speaker}-${index}-${turn.text.slice(0, 12)}`}
                     className={index === turnIndex ? "active" : ""}
                     style={{ animationDelay: `${Math.min(index, 12) * 30}ms` }}
                     onClick={() => {
@@ -1037,6 +1037,7 @@ export default function Studio() {
                       <div className="line-edit">
                         <textarea
                           rows={2}
+                          aria-label={`${turn.name}的这句`}
                           value={turn.text}
                           onClick={(event) => event.stopPropagation()}
                           onChange={(event) => patchLine(index, { text: event.target.value.slice(0, 180) })}
