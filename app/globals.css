@@ -721,10 +721,42 @@ h1 {
 
 .script.editing li { cursor: text; }
 
+.transport {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.transport > button, .follow {
+  border: 0;
+  background: transparent;
+  color: rgba(244, 239, 228, 0.72);
+  font-size: 13px;
+}
+
 .rates {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.line-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.line-tools select {
+  border: 0;
+  border-bottom: 1px solid rgba(244, 239, 228, 0.25);
+  background: transparent;
+  color: var(--paper);
+  font-family: var(--serif);
 }
 
 .rates button {

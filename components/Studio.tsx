@@ -9,7 +9,7 @@ import type { EngineConfig, JobView, Minutes, SeatCount, SpeakerId, ViewTurn } f
 
 const STAGES = ["准备", "对谈", "改稿", "出声", "完成"];
 const SEATS: SeatCount[] = [2, 3, 4, 5, 6];
-const RATES = [0.9, 1, 1.15, 1.3];
+const RATES = [0.75, 1, 1.25, 1.5, 2];
 const STORAGE_KEY = "lubian-engine";
 const CAST_KEY = "lubian-cast";
 
@@ -108,7 +108,8 @@ export default function Studio() {
   const [browsing, setBrowsing] = useState(false);
   const [library, setLibrary] = useState<ShelfMeta | null>(null);
   const [audioSrc, setAudioSrc] = useState("");
-  const [draftText, setDraftText] = useState<string[] | null>(null);
+  const [draftLines, setDraftLines] = useState<{ speaker: SpeakerId; text: string }[] | null>(null);
+  const [follow, setFollow] = useState(true);
   const [rate, setRate] = useState(1);
   const [localError, setLocalError] = useState("");
   const [hint, setHint] = useState("");
@@ -132,11 +133,31 @@ export default function Studio() {
   const durationRef = useRef(0);
   const peaksRef = useRef<number[]>([]);
   const savedIds = useRef(new Set<string>());
+  const followRef = useRef(true);
+  const programmaticScroll = useRef(false);
   turnsRef.current = activeTurns;
   durationRef.current = activeDuration;
   peaksRef.current = activePeaks;
   const shownCast = browsing && library ? uniqueVoices(library.turns) : job?.cast?.length ? job.cast : cast;
   const shownWarning = browsing && library ? library.warning : job?.warning;
+  const lineCast = job?.cast?.length ? job.cast : cast;
+  const listTurns: ViewTurn[] =
+    draft && draftLines
+      ? draftLines.map((line) => {
+          const person = lineCast.find((item) => item.id === line.speaker) ?? lineCast[0];
+          return {
+            speaker: line.speaker,
+            name: person.name,
+            seal: person.seal,
+            ink: person.ink,
+            tint: person.tint,
+            text: line.text,
+            start: 0,
+            end: 0,
+            barge: false,
+          };
+        })
+      : activeTurns;
   const current = turnIndex >= 0 ? job?.turns[turnIndex] : undefined;
   const liveId = playing || running ? current?.speaker : undefined;
   progressRef.current = job?.progress ?? 0;
@@ -268,15 +289,20 @@ export default function Studio() {
   }, [job?.id, job?.speakers, job?.minutes]);
 
   useEffect(() => {
-    if (!playing || turnIndex < 0) return;
+    if (!playing || turnIndex < 0 || !followRef.current) return;
     const row = document.getElementById(`turn-${turnIndex}`);
     const list = row?.parentElement;
     if (!row || !list) return;
     const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
     const bottom = top + row.offsetHeight;
     if (top >= list.scrollTop && bottom <= list.scrollTop + list.clientHeight) return;
+    programmaticScroll.current = true;
     list.scrollTo({ top: Math.max(0, top - 8), behavior: motionOK() ? "smooth" : "auto" });
-  }, [turnIndex, playing]);
+    const timer = window.setTimeout(() => {
+      programmaticScroll.current = false;
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [turnIndex, playing, follow]);
 
   useEffect(() => {
     if (!running) return;
@@ -288,9 +314,9 @@ export default function Studio() {
     document.title = job?.title ? `${job.title} · 炉边` : "炉边 — 把文章谈成一集播客";
   }, [job?.title]);
 
-  const draftKey = job?.status === "draft" ? job.turns.map((turn) => turn.text).join("\u0001") : "";
+  const draftKey = job?.status === "draft" ? job.turns.map((turn) => `${turn.speaker}:${turn.text}`).join("\u0001") : "";
   useEffect(() => {
-    if (job?.status === "draft") setDraftText(job.turns.map((turn) => turn.text));
+    if (job?.status === "draft") setDraftLines(job.turns.map((turn) => ({ speaker: turn.speaker, text: turn.text })));
   }, [job?.id, job?.status, draftKey]);
 
   useEffect(() => {
@@ -358,8 +384,30 @@ export default function Studio() {
   }
 
   function editedTurns() {
-    if (!job) return [];
-    return job.turns.map((turn, index) => ({ speaker: turn.speaker, text: (draftText?.[index] ?? turn.text).trim() }));
+    const lines = draftLines ?? job?.turns.map((turn) => ({ speaker: turn.speaker, text: turn.text })) ?? [];
+    return lines
+      .map((line) => ({ speaker: line.speaker, text: line.text.trim() }))
+      .filter((line) => line.text.length > 0);
+  }
+
+  function patchLine(index: number, partial: Partial<{ speaker: SpeakerId; text: string }>) {
+    setDraftLines((current) => {
+      const base = current ?? job?.turns.map((turn) => ({ speaker: turn.speaker, text: turn.text })) ?? [];
+      return base.map((line, lineIndex) => (lineIndex === index ? { ...line, ...partial } : line));
+    });
+  }
+
+  function deleteLine(index: number) {
+    setDraftLines((current) => {
+      const base = current ?? job?.turns.map((turn) => ({ speaker: turn.speaker, text: turn.text })) ?? [];
+      if (base.length <= 4) return base;
+      return base.filter((_, lineIndex) => lineIndex !== index);
+    });
+  }
+
+  function resumeFollow() {
+    followRef.current = true;
+    setFollow(true);
   }
 
   async function generate() {
@@ -522,6 +570,12 @@ export default function Studio() {
     timeRef.current = next;
     setClock(next);
     setTurnIndex(index ?? turnAt(activeTurns, next));
+    resumeFollow();
+  }
+
+  function skip(seconds: number) {
+    if (!activeDuration) return;
+    seek(Math.min(1, Math.max(0, (timeRef.current + seconds) / activeDuration)));
   }
 
   const problem = count > 12000 ? `超过 12000 字了，现在是 ${count} 字。` : count > 0 && count < 40 ? "再多写一点，他们才坐得下来。" : "";
@@ -737,7 +791,7 @@ export default function Studio() {
                 {activeDuration
                   ? fmt(activeDuration)
                   : draft
-                    ? `稿子 · ${job?.turns.length || 0} 句`
+                    ? `稿子 · ${listTurns.length} 句`
                     : running
                       ? `${job?.stage || "在谈"} · 目标 ${job?.minutes || minutes} 分钟`
                       : "尚未出声"}
@@ -811,8 +865,8 @@ export default function Studio() {
                       seek((event.clientX - rect.left) / rect.width);
                     }}
                     onKeyDown={(event) => {
-                      if (event.key === "ArrowRight") seek((timeRef.current + 5) / (activeDuration || 1));
-                      if (event.key === "ArrowLeft") seek((timeRef.current - 5) / (activeDuration || 1));
+                      if (event.key === "ArrowRight") skip(15);
+                      if (event.key === "ArrowLeft") skip(-15);
                     }}
                   >
                     <canvas ref={canvasRef} />
@@ -821,13 +875,21 @@ export default function Studio() {
                     <span>{fmt(clock)}</span>
                     <span>{fmt(activeDuration)}</span>
                   </div>
-                </div>
-                <div className="rates" role="radiogroup" aria-label="播放速度">
-                  {RATES.map((value) => (
-                    <button key={value} type="button" className={rate === value ? "on" : ""} onClick={() => setRate(value)}>
-                      {value === 0.9 ? "慢" : value === 1 ? "原速" : value === 1.15 ? "稍快" : "快"}
+                  <div className="transport">
+                    <button type="button" onClick={() => skip(-15)}>
+                      −15 秒
                     </button>
-                  ))}
+                    <button type="button" onClick={() => skip(15)}>
+                      +15 秒
+                    </button>
+                    <div className="rates" role="radiogroup" aria-label="播放速度">
+                      {RATES.map((value) => (
+                        <button key={value} type="button" className={rate === value ? "on" : ""} onClick={() => setRate(value)}>
+                          {value === 1 ? "原速" : `${value}×`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
                 <audio ref={audioRef} src={audioSrc} preload="auto" />
               </div>
@@ -837,9 +899,23 @@ export default function Studio() {
                 <span key={current.speaker}>{current.name} 在说</span>
               </p>
             ) : null}
-            {activeTurns.length ? (
-              <ol className={draft ? "script editing" : "script"} lang={(browsing && library ? library.language : job?.language) === "en" ? "en" : "zh-CN"}>
-                {activeTurns.map((turn, index) => (
+            {!follow && audioSrc ? (
+              <button type="button" className="texty follow" onClick={resumeFollow}>
+                跟上文稿
+              </button>
+            ) : null}
+            {listTurns.length ? (
+              <ol
+                className={draft ? "script editing" : "script"}
+                lang={(browsing && library ? library.language : job?.language) === "en" ? "en" : "zh-CN"}
+                onScroll={() => {
+                  if (programmaticScroll.current || draft) return;
+                  if (!followRef.current) return;
+                  followRef.current = false;
+                  setFollow(false);
+                }}
+              >
+                {listTurns.map((turn, index) => (
                   <li
                     id={`turn-${index}`}
                     key={`${turn.speaker}-${index}-${turn.text.slice(0, 12)}`}
@@ -855,19 +931,30 @@ export default function Studio() {
                       <div className="line-edit">
                         <textarea
                           rows={2}
-                          value={draftText?.[index] ?? turn.text}
+                          value={turn.text}
                           onClick={(event) => event.stopPropagation()}
-                          onChange={(event) =>
-                            setDraftText((current) => {
-                              const next = [...(current ?? activeTurns.map((item) => item.text))];
-                              next[index] = event.target.value.slice(0, 180);
-                              return next;
-                            })
-                          }
+                          onChange={(event) => patchLine(index, { text: event.target.value.slice(0, 180) })}
                         />
-                        <button type="button" className="texty" disabled={running} onClick={(event) => { event.stopPropagation(); void rewrite(index); }}>
-                          重写这句
-                        </button>
+                        <div className="line-tools">
+                          <select
+                            value={turn.speaker}
+                            aria-label="这句话谁说"
+                            onClick={(event) => event.stopPropagation()}
+                            onChange={(event) => patchLine(index, { speaker: event.target.value as SpeakerId })}
+                          >
+                            {lineCast.map((person) => (
+                              <option key={person.id} value={person.id}>
+                                {person.name}
+                              </option>
+                            ))}
+                          </select>
+                          <button type="button" className="texty" disabled={running} onClick={(event) => { event.stopPropagation(); void rewrite(index); }}>
+                            重写这句
+                          </button>
+                          <button type="button" className="texty" disabled={listTurns.length <= 4} onClick={(event) => { event.stopPropagation(); deleteLine(index); }}>
+                            删掉
+                          </button>
+                        </div>
                       </div>
                     ) : (
                       <p>
