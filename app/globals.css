@@ -373,6 +373,7 @@ h1 {
   background: linear-gradient(90deg, #8d5a32, var(--amber));
   transform-origin: left center;
   transform: scaleX(var(--p));
+  transition: transform 0.7s linear;
   box-shadow: 0 0 12px rgba(224, 161, 90, 0.45);
 }
 
