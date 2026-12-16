@@ -308,11 +308,16 @@ export default function Studio() {
     const bottom = top + row.offsetHeight;
     if (top >= list.scrollTop && bottom <= list.scrollTop + list.clientHeight) return;
     programmaticScroll.current = true;
-    list.scrollTo({ top: Math.max(0, top - 8), behavior: motionOK() ? "smooth" : "auto" });
-    const timer = window.setTimeout(() => {
+    const release = () => {
       programmaticScroll.current = false;
-    }, 450);
-    return () => window.clearTimeout(timer);
+    };
+    list.addEventListener("scrollend", release, { once: true });
+    list.scrollTo({ top: Math.max(0, top - 8), behavior: motionOK() ? "smooth" : "auto" });
+    const timer = window.setTimeout(release, 900);
+    return () => {
+      window.clearTimeout(timer);
+      list.removeEventListener("scrollend", release);
+    };
   }, [turnIndex, playing, follow]);
 
   useEffect(() => {
