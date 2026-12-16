@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CAST, CAST_PRESETS, DEFAULT_VOICE, SCRIPT_ENGINE, SCRIPT_LABEL, VOICE_HONEST, VOICE_PRESETS, emptyEngine, resolveCast, voiceLabel } from "@/lib/cast";
-import { PLANS } from "@/lib/plan";
+import { PLANS, shortRatio } from "@/lib/plan";
 import { estimateSpeechSeconds } from "@/lib/speech";
 import { SAMPLES } from "@/lib/samples";
 import { forgetEpisode, listEpisodes, loadAudio, saveEpisode, type ShelfMeta } from "@/lib/shelf";
@@ -169,7 +169,7 @@ export default function Studio() {
       : activeTurns;
   const draftEstimate = draft ? estimateSpeechSeconds(listTurns, job?.language || "zh") : 0;
   const draftShort =
-    draft && job ? draftEstimate < job.minutes * 60 * (job.minutes >= 12 ? 0.8 : 0.55) : false;
+    draft && job ? draftEstimate < job.minutes * 60 * shortRatio(job.minutes) : false;
   const current = turnIndex >= 0 ? job?.turns[turnIndex] : undefined;
   const liveId = playing || running ? current?.speaker : undefined;
   progressRef.current = job?.progress ?? 0;

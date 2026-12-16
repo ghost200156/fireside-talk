@@ -1,6 +1,6 @@
 import { chapterBudget, keepWriting, parseMinutes, planFor, shortfall, usesChapters } from "../lib/plan.ts";
 import { estimateSpeechSeconds } from "../lib/speech.ts";
-import { articleTitle, sameOpening, windowExcerpt } from "../lib/text.ts";
+import { articleTitle, sameOpening, tidyLine, windowExcerpt } from "../lib/text.ts";
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -31,6 +31,7 @@ check(planFor(20).minutes === 20 && planFor(20).maxTurns <= 40, "an unlisted len
 check(shortfall(10 * 60, 30).includes("没有达到 30 分钟"), "a short half hour is named");
 check(shortfall(10 * 60, 30).includes("没有用静音"), "silence is not used to fill time");
 check(shortfall(28 * 60, 30) === "", "a long enough episode is not warned");
+check(shortfall(24 * 60, 30).includes("没有达到 30 分钟"), "twenty four minutes of a half hour is still named");
 check(shortfall(40, 1) === "", "a one minute episode can be a little short");
 
 const turns = Array.from({ length: 10 }, () => ({ text: "字".repeat(38) }));
@@ -43,6 +44,9 @@ const source = "甲".repeat(100) + "乙".repeat(100) + "丙".repeat(100);
 check(windowExcerpt(source, 0, 3, 50).startsWith("甲"), "the first stretch reads the opening");
 check(windowExcerpt(source, 2, 3, 50).includes("丙"), "the last stretch reads the ending");
 check(!windowExcerpt(source, 0, 3, 50).includes("丙"), "the opening stretch does not skip to the end");
+check(tidyLine("还是只是物业觉得热闹？” }, {") === "还是只是物业觉得热闹？", "json debris is cut off a spoken line");
+check(tidyLine("说‘提升’。") === "说‘提升’。", "a normal line stays");
+check(!tidyLine("线 { 站着 }").includes("{"), "braces are not spoken");
 
 check(
   articleTitle('<meta property="og:title" content="夜里的桌子">') === "夜里的桌子",

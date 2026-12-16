@@ -69,9 +69,13 @@ export function parseMinutes(value: unknown): Minutes {
   return Math.min(45, Math.max(1, n));
 }
 
+export function shortRatio(minutes: number): number {
+  return usesChapters(minutes) ? 0.9 : 0.55;
+}
+
 export function shortfall(actualSeconds: number, minutes: Minutes): string {
   const target = minutes * 60;
-  const ratio = usesChapters(minutes) ? 0.8 : 0.55;
+  const ratio = shortRatio(minutes);
   if (!Number.isFinite(actualSeconds) || actualSeconds >= target * ratio) return "";
   const whole = Math.max(1, Math.round(actualSeconds));
   const mins = Math.floor(whole / 60);

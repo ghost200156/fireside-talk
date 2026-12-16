@@ -63,8 +63,16 @@ export function selectPoints(points: string[]): string[] {
   return unique.map((index) => clean[index]);
 }
 
+export function tidyLine(text: string): string {
+  return text
+    .replace(/(?:[“”"'])?\s*(?:\}\s*,?\s*\{)+\s*$/g, "")
+    .replace(/[{}[\]]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function cleanSpeech(text: string, lang: Lang): string {
-  let line = text
+  let line = tidyLine(text)
     .replace(/https?:\/\/\S+/g, "")
     .replace(/[「」“”"‘’*_#`]/g, "")
     .replace(/(^|\s)'+|'+(\s|$)/g, "$1$2")
@@ -125,7 +133,7 @@ export function normalizeTurns(raw: unknown, speakers: SeatCount): ScriptTurn[] 
     const row = item as Record<string, unknown>;
     const speaker = String(row.speaker ?? "").toLowerCase() as SpeakerId;
     if (!allowed.has(speaker)) continue;
-    let text = String(row.text ?? "")
+    let text = tidyLine(String(row.text ?? ""))
       .replace(/^(林晚|周屿|陈予|沈酌|江迟|苏小满)\s*[:：]\s*/i, "")
       .replace(/^(lin|zhou|chen|shen|jiang|su)\s*[:：]\s*/i, "")
       .replace(/\s+/g, " ")
