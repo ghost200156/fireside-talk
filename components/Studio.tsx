@@ -14,6 +14,7 @@ const RATES = [0.75, 1, 1.25, 1.5, 2];
 const STORAGE_KEY = "lubian-engine";
 const CAST_KEY = "lubian-cast";
 const HOST_KEY = "lubian-host";
+const PREF_KEY = "lubian-pref";
 
 type Choice = { id: SpeakerId; name: string; role: string; habit: string; voice: string; speed: number };
 
@@ -176,10 +177,23 @@ export default function Studio() {
     setEngine(loadEngine());
     setChoices(loadChoices());
     setHost(window.localStorage.getItem(HOST_KEY) === "1");
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(PREF_KEY) || "") as { speakers?: unknown; minutes?: unknown };
+      const seats = Number(saved.speakers);
+      const length = Math.round(Number(saved.minutes));
+      if (seats >= 2 && seats <= 6) setSpeakers(seats as SeatCount);
+      if (length >= 1 && length <= 45) setMinutes(length);
+    } catch {
+      // Keep the default two people and one minute.
+    }
     listEpisodes()
       .then(setShelf)
       .catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    window.localStorage.setItem(PREF_KEY, JSON.stringify({ speakers, minutes }));
+  }, [speakers, minutes]);
 
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("job");
