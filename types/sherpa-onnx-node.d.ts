@@ -4,7 +4,8 @@ declare module "sherpa-onnx-node" {
       generate: (input: unknown) => { samples: Float32Array; sampleRate: number };
       free?: () => void;
     };
-    GenerationConfig?: new (config: { sid: number; speed: number; silenceScale?: number }) => unknown;
+    GenerationConfig?: new (config: Record<string, unknown>) => unknown;
+    readWave?: (filename: string) => { samples: Float32Array; sampleRate: number };
   };
   export default sherpa;
 }

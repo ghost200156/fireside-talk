@@ -1,4 +1,4 @@
-import type { Lang, Pause, ScriptTurn, SpeakerId } from "./types";
+import type { Lang, Pause, ScriptTurn, SeatCount, SpeakerId } from "./types";
 
 const MIN_CHARS = 40;
 const MAX_CHARS = 12000;
@@ -112,10 +112,10 @@ export function splitSpeech(text: string, lang: Lang): string[] {
   return flattened.filter(Boolean);
 }
 
-const SPEAKERS: SpeakerId[] = ["lin", "zhou", "chen"];
+const SPEAKERS: SpeakerId[] = ["lin", "zhou", "chen", "shen", "jiang", "su"];
 const PAUSES: Pause[] = ["tight", "beat", "think"];
 
-export function normalizeTurns(raw: unknown, speakers: 2 | 3): ScriptTurn[] {
+export function normalizeTurns(raw: unknown, speakers: SeatCount): ScriptTurn[] {
   const record = raw && typeof raw === "object" ? (raw as { turns?: unknown; title?: unknown }) : {};
   const list = Array.isArray(record.turns) ? record.turns : Array.isArray(raw) ? raw : [];
   const allowed = new Set(SPEAKERS.slice(0, speakers));
@@ -126,8 +126,8 @@ export function normalizeTurns(raw: unknown, speakers: 2 | 3): ScriptTurn[] {
     const speaker = String(row.speaker ?? "").toLowerCase() as SpeakerId;
     if (!allowed.has(speaker)) continue;
     let text = String(row.text ?? "")
-      .replace(/^(林晚|周屿|陈予|lin wan|zhou yu|chen yu)\s*[:：]\s*/i, "")
-      .replace(/^(lin|zhou|chen)\s*[:：]\s*/i, "")
+      .replace(/^(林晚|周屿|陈予|沈酌|江迟|苏小满)\s*[:：]\s*/i, "")
+      .replace(/^(lin|zhou|chen|shen|jiang|su)\s*[:：]\s*/i, "")
       .replace(/\s+/g, " ")
       .trim();
     if (!text || text.length < 1) continue;
@@ -138,7 +138,7 @@ export function normalizeTurns(raw: unknown, speakers: 2 | 3): ScriptTurn[] {
     const barge = Boolean(row.barge) && text.length <= 16 && turns.length > 0;
     turns.push({ speaker, text, pause, barge });
   }
-  return turns.slice(0, 36);
+  return turns.slice(0, 40);
 }
 
 export function readTitle(raw: unknown, fallback: string): string {
@@ -151,11 +151,11 @@ export function readTitle(raw: unknown, fallback: string): string {
   return title.slice(0, 28);
 }
 
-export function validateTurns(turns: ScriptTurn[], speakers: 2 | 3, lang: Lang = "zh"): string | null {
+export function validateTurns(turns: ScriptTurn[], speakers: SeatCount, lang: Lang = "zh"): string | null {
   if (turns.length < 8) return "short";
   const used = new Set(turns.map((turn) => turn.speaker));
-  if (used.size < Math.min(speakers, 2)) return "speakers";
-  if (speakers === 3 && used.size < 3) return "speakers";
+  const need = speakers <= 3 ? speakers : 3;
+  if (used.size < need) return "speakers";
   const questions = turns.filter((turn) => /[?？]/.test(turn.text)).length;
   if (questions < 2) return "questions";
   const shorts = turns.filter((turn) =>

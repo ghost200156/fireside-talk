@@ -174,16 +174,77 @@ async function ensureVoice(dir: string, lang: Lang, onProgress: (ratio: number, 
   }
 }
 
+const ZIP_FOLDER = "sherpa-onnx-zipvoice-distill-int8-zh-en-emilia";
+const ZIP_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2";
+const VOCOS_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos_24khz.onnx";
+const LEXICON_EN_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/lexicon-en-us.txt";
+
+export function zipvoicePaths(dir: string) {
+  const root = path.join(dir, ZIP_FOLDER);
+  return {
+    root,
+    tokens: path.join(root, "tokens.txt"),
+    encoder: path.join(root, "encoder.int8.onnx"),
+    decoder: path.join(root, "decoder.int8.onnx"),
+    lexiconZh: path.join(root, "lexicon.txt"),
+    lexiconEn: path.join(dir, "lexicon-en-us.txt"),
+    vocoder: path.join(dir, "vocos_24khz.onnx"),
+  };
+}
+
+async function ensureZipvoice(dir: string, onProgress: (ratio: number, label: string) => void): Promise<void> {
+  const files = zipvoicePaths(dir);
+  if (!(await exists(files.encoder))) {
+    const archive = path.join(dir, `${ZIP_FOLDER}.tar.bz2`);
+    onProgress(0, "中文声音模型 ZipVoice");
+    try {
+      await downloadFile(ZIP_URL, archive, (ratio) => onProgress(ratio, "中文声音模型 ZipVoice"));
+      await extractTar(archive, dir);
+    } catch (error) {
+      throw new Error(`ZipVoice 下载失败。炉边不使用付费接口。${error instanceof Error ? error.message : ""}`.trim());
+    } finally {
+      await rm(archive, { force: true });
+    }
+  }
+  if ((await fileSize(files.vocoder)) < 40_000_000) {
+    onProgress(0, "ZipVoice 声码器");
+    await downloadFile(VOCOS_URL, files.vocoder, (ratio) => onProgress(ratio, "ZipVoice 声码器"));
+  }
+  if ((await fileSize(files.lexiconEn)) < 1000) {
+    onProgress(0, "ZipVoice 英文词表");
+    await downloadFile(LEXICON_EN_URL, files.lexiconEn, (ratio) => onProgress(ratio, "ZipVoice 英文词表"));
+  }
+  if (!(await exists(files.encoder)) || !(await exists(files.tokens)) || !(await exists(files.lexiconZh))) {
+    throw new Error("ZipVoice 解压后不完整。可以在设置里改回 Kokoro。");
+  }
+  onProgress(1, "ZipVoice");
+}
+
+export async function prepareModels(options: {
+  needScript: boolean;
+  voice: "kokoro" | "zipvoice" | "none";
+  lang: Lang;
+  onProgress: (ratio: number, label: string) => void;
+}): Promise<string> {
+  const dir = await resolveModelDir();
+  await mkdir(dir, { recursive: true });
+  if (options.needScript) await ensureGguf(dir, options.onProgress);
+  if (options.voice === "zipvoice" && options.lang === "zh") {
+    await ensureZipvoice(dir, options.onProgress);
+    return dir;
+  }
+  if (options.voice === "kokoro" || options.voice === "zipvoice") {
+    await ensureVoice(dir, "zh", options.onProgress);
+    if (options.lang === "en") await ensureVoice(dir, "en", options.onProgress);
+  }
+  return dir;
+}
+
 export async function ensureModels(
   lang: Lang,
   onProgress: (ratio: number, label: string) => void,
 ): Promise<string> {
-  const dir = await resolveModelDir();
-  await mkdir(dir, { recursive: true });
-  await ensureGguf(dir, onProgress);
-  await ensureVoice(dir, "zh", onProgress);
-  if (lang === "en") await ensureVoice(dir, "en", onProgress);
-  return dir;
+  return prepareModels({ needScript: true, voice: "kokoro", lang, onProgress });
 }
 
 export function ggufPath(dir: string): string {

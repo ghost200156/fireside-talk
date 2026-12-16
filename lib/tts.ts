@@ -2,30 +2,24 @@ import { spawn } from "node:child_process";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { member } from "./cast";
+import { CAST, member } from "./cast";
 import { mixDialogue, rms, type Clip } from "./mix";
-import { voiceDir } from "./models";
+import { voiceDir, zipvoicePaths } from "./models";
+import { openAiVoices, remoteSpeech } from "./remote";
 import { cleanSpeech, splitSpeech } from "./text";
-import type { Lang, ScriptTurn, SpeakerId, ViewTurn } from "./types";
+import type { EngineConfig, Lang, ScriptTurn, ViewTurn } from "./types";
 
-type Voice = { sid: number; speed: number; name: string };
+type Voice = { sid: number; speed: number };
 
-const VOICEBOOK: Record<Lang, Record<SpeakerId, Voice>> = {
-  zh: {
-    lin: { sid: 15, speed: 1, name: "zf_022" },
-    zhou: { sid: 59, speed: 0.96, name: "zm_010" },
-    chen: { sid: 45, speed: 1.04, name: "zf_078" },
-  },
-  en: {
-    lin: { sid: 1, speed: 1, name: "af_bella" },
-    zhou: { sid: 6, speed: 0.97, name: "am_michael" },
-    chen: { sid: 7, speed: 1.03, name: "bf_emma" },
-  },
-};
+const ZIP_REFS = [
+  { file: "news-female.wav", text: "各位村民, 大家新年好! 近期, 湖北省武汉市等多个地区" },
+  { file: "news-female-2.wav", text: "本台消息, 中共中央国务院, 近日印发关于构建数据基础制度, 更好发挥数据要素作用的意见." },
+];
 
 type SherpaModule = {
   OfflineTts: new (config: unknown) => SherpaTts;
-  GenerationConfig?: new (config: { sid: number; speed: number; silenceScale?: number }) => unknown;
+  GenerationConfig?: new (config: Record<string, unknown>) => unknown;
+  readWave?: (filename: string) => { samples: Float32Array; sampleRate: number };
   writeWave?: (filename: string, audio: { samples: Float32Array; sampleRate: number }) => void;
 };
 
@@ -74,12 +68,31 @@ export async function releaseVoices(): Promise<void> {
   cached = null;
 }
 
-async function getTts(dir: string, lang: Lang): Promise<{ sherpa: SherpaModule; tts: SherpaTts }> {
-  const key = `${dir}:${lang}`;
+function zipConfig(dir: string) {
+  const files = zipvoicePaths(dir);
+  return {
+    model: {
+      zipvoice: {
+        tokens: files.tokens,
+        encoder: files.encoder,
+        decoder: files.decoder,
+        vocoder: files.vocoder,
+        lexicon: `${files.lexiconZh},${files.lexiconEn}`,
+      },
+      debug: false,
+      numThreads: 3,
+      provider: "cpu",
+    },
+    maxNumSentences: 1,
+  };
+}
+
+async function getTts(dir: string, kind: "kokoro" | "zipvoice", lang: Lang): Promise<{ sherpa: SherpaModule; tts: SherpaTts }> {
+  const key = `${dir}:${kind}:${kind === "kokoro" ? lang : "zh"}`;
   const sherpa = await loadSherpa();
   if (!cached || cached.key !== key) {
     await releaseVoices();
-    cached = { key, tts: new sherpa.OfflineTts(configFor(dir, lang)) };
+    cached = { key, tts: new sherpa.OfflineTts(kind === "zipvoice" ? zipConfig(dir) : configFor(dir, lang)) };
   }
   return { sherpa, tts: cached.tts };
 }
@@ -135,16 +148,56 @@ function joinPieces(pieces: Float32Array[], sampleRate: number): Float32Array {
 
 const MAX_AUDIO_SECONDS = 12 * 60;
 
+async function speakZip(
+  sherpa: SherpaModule,
+  tts: SherpaTts,
+  dir: string,
+  text: string,
+  voice: Voice,
+  speakerIndex: number,
+): Promise<{ samples: Float32Array; sampleRate: number }> {
+  const files = zipvoicePaths(dir);
+  const ref = ZIP_REFS[speakerIndex % ZIP_REFS.length];
+  if (!sherpa.readWave || !sherpa.GenerationConfig) throw new Error("当前的声音运行时读不了 ZipVoice。");
+  const wave = sherpa.readWave(path.join(files.root, "test_wavs", ref.file));
+  const generationConfig = new sherpa.GenerationConfig({
+    numSteps: 4,
+    speed: voice.speed,
+    referenceAudio: wave.samples,
+    referenceSampleRate: wave.sampleRate,
+    referenceText: ref.text,
+  });
+  const audio = tts.generate({ text, sid: 0, speed: voice.speed, generationConfig });
+  return { samples: Float32Array.from(audio.samples), sampleRate: audio.sampleRate || 24000 };
+}
+
+async function speakRemote(engine: EngineConfig["voice"], text: string, voiceName: string): Promise<{ samples: Float32Array; sampleRate: number }> {
+  return remoteSpeech({
+    endpoint: engine.endpoint,
+    apiKey: engine.apiKey,
+    model: engine.model,
+    voice: voiceName,
+    text,
+  });
+}
+
 export async function synthesizeDialogue(options: {
   modelDir: string;
   lang: Lang;
   turns: ScriptTurn[];
+  engine: EngineConfig["voice"];
   onLine: (index: number, total: number, name: string) => void;
 }): Promise<{ turns: ViewTurn[]; samples: Float32Array; sampleRate: number; peaks: number[]; duration: number; warning: string }> {
-  const { sherpa, tts } = await getTts(options.modelDir, options.lang);
+  const useZip = options.engine.provider === "zipvoice" && options.lang === "zh";
+  const useRemote = options.engine.provider === "openai";
+  const local = useRemote ? null : await getTts(options.modelDir, useZip ? "zipvoice" : "kokoro", options.lang);
+  const remoteNames = openAiVoices(
+    options.engine.voice,
+    options.turns.map((turn) => member(turn.speaker).openaiVoice),
+  );
   const clips: Clip[] = [];
   const kept: ScriptTurn[] = [];
-  let warning = "";
+  let warning = useZip ? "" : options.engine.provider === "zipvoice" && options.lang === "en" ? "ZipVoice 的英文会丢词，这一集英文改用了 Kokoro。" : "";
   let voiced = 0;
   for (let index = 0; index < options.turns.length; index += 1) {
     if (voiced > MAX_AUDIO_SECONDS) {
@@ -156,24 +209,46 @@ export async function synthesizeDialogue(options: {
     options.onLine(index + 1, options.turns.length, person.name);
     const pieces = splitSpeech(cleanSpeech(turn.text, options.lang), options.lang).filter(Boolean);
     if (!pieces.length) continue;
-    const voice = VOICEBOOK[options.lang][turn.speaker];
+    const voice: Voice = options.lang === "zh" ? person.zh : person.en;
     const spoken: Float32Array[] = [];
     let sampleRate = 24000;
     for (const piece of pieces) {
-      let audio;
+      let audio: { samples: Float32Array; sampleRate: number };
       try {
-        audio = speak(sherpa, tts, piece, voice);
+        if (useRemote) {
+          audio = await speakRemote(options.engine, piece, remoteNames[index % remoteNames.length] || person.openaiVoice);
+        } else if (useZip && local) {
+          audio = await speakZip(
+            local.sherpa,
+            local.tts,
+            options.modelDir,
+            piece,
+            voice,
+            Math.max(0, CAST.findIndex((item) => item.id === person.id)),
+          );
+        } else if (local) {
+          const generated = speak(local.sherpa, local.tts, piece, voice);
+          audio = { samples: Float32Array.from(generated.samples), sampleRate: generated.sampleRate || 24000 };
+        } else {
+          throw new Error("没有可用的声音模型。");
+        }
       } catch (error) {
-        const simpler = piece.replace(/[^\u4e00-\u9fffa-zA-Z0-9，。！？、,.!? ]/g, "");
+        if (useRemote || useZip) {
+          throw new Error(
+            `「${person.name}」这句话没有合成成功：${piece.slice(0, 28)}。${error instanceof Error ? error.message : ""}`.trim(),
+          );
+        }
+        const simpler = piece.replace(/[^\u4e00-\u9fffa-zA-Z0-9，。！？、,.!?' ]/g, "");
         try {
-          audio = speak(sherpa, tts, simpler || piece, voice);
+          const generated = speak(local!.sherpa, local!.tts, simpler || piece, voice);
+          audio = { samples: Float32Array.from(generated.samples), sampleRate: generated.sampleRate || 24000 };
         } catch {
           throw new Error(
             `「${person.name}」这句话没有合成成功：${piece.slice(0, 28)}。${error instanceof Error ? error.message : ""}`.trim(),
           );
         }
       }
-      const samples = Float32Array.from(audio.samples);
+      const samples = audio.samples;
       sampleRate = audio.sampleRate || sampleRate;
       if (rms(samples) < 0.008 || samples.length < sampleRate * 0.15) {
         throw new Error(`「${person.name}」的声音几乎是空的：${piece.slice(0, 28)}。已停下来，没有悄悄跳过。`);

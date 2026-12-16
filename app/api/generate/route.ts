@@ -1,5 +1,8 @@
-import { articleProblem, cleanArticle } from "@/lib/text";
+import { readEngine } from "@/lib/engine";
 import { isBusy, startJob, toView } from "@/lib/jobs";
+import { assertPublicHttpUrl } from "@/lib/net";
+import { parseMinutes, parseSeats } from "@/lib/plan";
+import { articleProblem, cleanArticle } from "@/lib/text";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -17,21 +20,30 @@ export async function POST(request: Request) {
   if (length > 500_000) {
     return Response.json({ error: "文稿太大了。" }, { status: 413 });
   }
-  let body: { article?: unknown; speakers?: unknown };
+  let body: { article?: unknown; speakers?: unknown; minutes?: unknown; engine?: unknown };
   try {
-    body = (await request.json()) as { article?: unknown; speakers?: unknown };
+    body = (await request.json()) as { article?: unknown; speakers?: unknown; minutes?: unknown; engine?: unknown };
   } catch {
     return Response.json({ error: "没有读到文稿。" }, { status: 400 });
   }
   const article = cleanArticle(typeof body.article === "string" ? body.article : "");
   const problem = articleProblem(article);
   if (problem) return Response.json({ error: problem }, { status: 400 });
-  const speakers = body.speakers === 3 ? 3 : body.speakers === 2 || body.speakers == null ? 2 : null;
-  if (!speakers) return Response.json({ error: "人数只能是 2 或 3。" }, { status: 400 });
+  const speakers = parseSeats(body.speakers ?? 2);
+  if (!speakers) return Response.json({ error: "人数只能是 2 到 6。" }, { status: 400 });
+  const minutes = parseMinutes(body.minutes ?? 1);
+  let engine;
+  try {
+    engine = readEngine(body.engine);
+    if (engine.script.provider === "openai") await assertPublicHttpUrl(engine.script.endpoint);
+    if (engine.voice.provider === "openai") await assertPublicHttpUrl(engine.voice.endpoint);
+  } catch (error) {
+    return Response.json({ error: error instanceof Error ? error.message : "模型设置没有读懂。" }, { status: 400 });
+  }
   if (isBusy()) {
     return Response.json({ error: "这一桌还在谈。等这一集结束，再开始下一集。" }, { status: 429 });
   }
-  const started = startJob(article, speakers);
+  const started = startJob(article, speakers, minutes, engine);
   if (started.error || !started.job) {
     return Response.json({ error: started.error || "这一桌还在谈。" }, { status: 429 });
   }

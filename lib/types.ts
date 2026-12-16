@@ -1,14 +1,36 @@
-export type SpeakerId = "lin" | "zhou" | "chen";
+export type SpeakerId = "lin" | "zhou" | "chen" | "shen" | "jiang" | "su";
 export type Pause = "tight" | "beat" | "think";
 export type Lang = "zh" | "en";
+export type SeatCount = 2 | 3 | 4 | 5 | 6;
+export type Minutes = 1 | 3 | 5 | 8;
+export type ScriptProvider = "local" | "openai";
+export type VoiceProvider = "kokoro" | "zipvoice" | "openai";
 
 export type CastMember = {
   id: SpeakerId;
   name: string;
   seal: string;
   role: string;
+  habit: string;
+  habitEn: string;
+  timbre: string;
   ink: string;
   tint: string;
+  zh: { sid: number; speed: number };
+  en: { sid: number; speed: number };
+  openaiVoice: string;
+};
+
+export type EngineSide = {
+  provider: string;
+  model: string;
+  endpoint: string;
+  apiKey: string;
+};
+
+export type EngineConfig = {
+  script: EngineSide & { provider: ScriptProvider };
+  voice: EngineSide & { provider: VoiceProvider; voice: string };
 };
 
 export type ScriptTurn = {
@@ -36,7 +58,8 @@ export type JobView = {
   stage: string;
   detail: string;
   progress: number;
-  speakers: 2 | 3;
+  speakers: SeatCount;
+  minutes: Minutes;
   title: string;
   language: Lang;
   cast: CastMember[];
@@ -47,6 +70,7 @@ export type JobView = {
   audioExt: "mp3" | "wav" | null;
   engineScript: string;
   engineVoice: string;
+  voiceNote: string;
   note: string;
   warning: string;
   error: string;
