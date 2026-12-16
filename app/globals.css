@@ -176,7 +176,7 @@ h1 {
   background: transparent;
   color: var(--ink);
   padding: 10px 12px 12px;
-  transition: background 0.35s ease, border-color 0.35s ease, transform 0.35s ease;
+  transition: transform 0.35s ease;
 }
 
 .seat strong, .seat small { display: block; }
@@ -323,7 +323,7 @@ h1 {
   letter-spacing: 0.18em;
   text-indent: 0.18em;
   transform: rotate(-8deg);
-  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), background 0.45s ease, color 0.45s ease;
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .seal:hover:not(:disabled) {
@@ -452,7 +452,7 @@ h1 {
   font-family: var(--serif);
   font-size: 30px;
   background: rgba(20, 17, 14, 0.35);
-  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.5s ease;
+  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .stamp:nth-child(1) .portrait { transform: rotate(-8deg); }
@@ -563,7 +563,6 @@ h1 {
   border-bottom: 1px solid rgba(244, 239, 228, 0.06);
   cursor: pointer;
   background: transparent;
-  transition: background 0.35s ease;
   animation: rise 0.4s ease both;
 }
 
@@ -602,7 +601,6 @@ h1 {
   text-decoration: none;
   border-bottom: 1px solid var(--amber);
   padding-bottom: 2px;
-  transition: color 0.3s ease, border-color 0.3s ease;
 }
 
 .download:hover { color: var(--amber); }
