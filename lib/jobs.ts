@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -43,12 +44,183 @@ type Job = {
   createdAt: number;
 };
 
-type Store = { jobs: Map<string, Job>; active: boolean };
+type Store = { jobs: Map<string, Job>; active: boolean; restored: boolean; timers: Map<string, ReturnType<typeof setTimeout>> };
 
 const store: Store = ((globalThis as { __lubian?: Store }).__lubian ??= {
   jobs: new Map<string, Job>(),
   active: false,
+  restored: false,
+  timers: new Map(),
 });
+store.timers ??= new Map();
+
+const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+const KEEP_ERROR_MS = 2 * 60 * 60 * 1000;
+let jobsDirCache: string | null = null;
+
+/** Where each episode's state is written, so a restarted server can pick it up again. */
+function jobsDir(): string {
+  if (jobsDirCache) return jobsDirCache;
+  for (const dir of [path.resolve(process.cwd(), "data", "jobs"), path.join(tmpdir(), "lubian-jobs")]) {
+    try {
+      mkdirSync(dir, { recursive: true });
+      const probe = path.join(dir, ".write-probe");
+      writeFileSync(probe, "ok");
+      rmSync(probe, { force: true });
+      jobsDirCache = dir;
+      return dir;
+    } catch {
+      // try the next place
+    }
+  }
+  jobsDirCache = path.join(tmpdir(), "lubian-jobs");
+  return jobsDirCache;
+}
+
+function jobFile(id: string): string {
+  return path.join(jobsDir(), `${id}.json`);
+}
+
+function saveNow(job: Job) {
+  const timer = store.timers.get(job.id);
+  if (timer) clearTimeout(timer);
+  store.timers.delete(job.id);
+  if (!store.jobs.has(job.id)) return;
+  try {
+    // Keys never touch the disk. The article stays only until the episode is done (a draft can still be rewritten).
+    const copy = {
+      ...job,
+      engine: { script: { ...job.engine.script, apiKey: "" }, voice: { ...job.engine.voice, apiKey: "" } },
+    };
+    const file = jobFile(job.id);
+    const temp = `${file}.${process.pid}.tmp`;
+    writeFileSync(temp, JSON.stringify(copy));
+    renameSync(temp, file);
+  } catch (error) {
+    console.log(`[lubian] could not save id=${job.id} ${error instanceof Error ? error.message : ""}`);
+  }
+}
+
+function saveSoon(job: Job) {
+  if (store.timers.has(job.id)) return;
+  store.timers.set(
+    job.id,
+    setTimeout(() => saveNow(job), 2000),
+  );
+}
+
+function forget(id: string) {
+  store.jobs.delete(id);
+  const timer = store.timers.get(id);
+  if (timer) clearTimeout(timer);
+  store.timers.delete(id);
+  rmSync(jobFile(id), { force: true });
+}
+
+const RESTART_NOTE = "服务重启过。";
+
+/** A job that was mid-way when the process stopped: keep whatever words it had, never pretend it finished. */
+export function recoverJob(job: Job): Job {
+  if (job.status === "done") {
+    let present = false;
+    try {
+      present = Boolean(job.audioPath) && statSync(job.audioPath).size > 1000;
+    } catch {
+      present = false;
+    }
+    if (present) return job;
+    if (job.script.length) {
+      return {
+        ...job,
+        status: "draft",
+        stage: "改稿",
+        detail: `${RESTART_NOTE}音频文件不在了，稿子还在，可以再让他们开口。`,
+        audioExt: null,
+        audioPath: "",
+        duration: 0,
+        peaks: [],
+        turns: previewTurns(job.script, job.cast),
+        progress: 0.5,
+      };
+    }
+    return { ...job, status: "error", stage: "停住了", detail: "音频文件不在了。", error: "音频文件不在了。" };
+  }
+  if (job.status !== "running" && job.status !== "queued") return job;
+  const keyNote = job.engine.script.provider === "openai" || job.engine.voice.provider === "openai" ? "密钥不会存盘，用自己的接口时要回到设置里重新填。" : "";
+  if (job.script.length) {
+    const message = `${RESTART_NOTE}${job.stage === "出声" ? "出声停在了一半。" : ""}稿子还在，可以接着改，也可以直接让他们开口。${keyNote}`;
+    return {
+      ...job,
+      status: "draft",
+      stage: "改稿",
+      detail: message,
+      error: "",
+      progress: 0.5,
+      speakingIndex: null,
+      turns: previewTurns(job.script, job.cast),
+      audioExt: job.audioExt && job.audioPath ? job.audioExt : null,
+    };
+  }
+  const partial: ScriptTurn[] = job.turns
+    .filter((turn) => turn.text.trim())
+    .map((turn) => ({
+      speaker: turn.speaker,
+      text: turn.text,
+      pause: /[?？]/.test(turn.text) ? "think" : turn.text.length <= 12 ? "tight" : "beat",
+      barge: Boolean(turn.barge),
+    }));
+  if (partial.length >= 4) {
+    const warning = `${RESTART_NOTE}稿子写到一半停了，留下 ${partial.length} 句，比目标时长短。可以改完直接出声，也可以用同样的设置重新开一场。`;
+    return {
+      ...job,
+      status: "draft",
+      stage: "改稿",
+      detail: warning + keyNote,
+      warning: [job.warning, warning].filter(Boolean).join(" "),
+      script: partial,
+      turns: previewTurns(partial, job.cast),
+      progress: 0.5,
+      speakingIndex: null,
+      chapters: job.chapters.filter((mark) => mark.turn < partial.length),
+    };
+  }
+  const message = `${RESTART_NOTE}这一集还在写稿，没能留下能用的句子。可以用同样的设置再开一次。`;
+  return { ...job, status: "error", stage: "停住了", detail: message, error: message, speakingIndex: null };
+}
+
+function restore() {
+  if (store.restored) return;
+  store.restored = true;
+  let names: string[] = [];
+  try {
+    names = readdirSync(jobsDir()).filter((name) => /^[0-9a-f-]{36}\.json$/i.test(name));
+  } catch {
+    return;
+  }
+  const now = Date.now();
+  for (const name of names) {
+    const file = path.join(jobsDir(), name);
+    try {
+      const saved = JSON.parse(readFileSync(file, "utf8")) as Job;
+      if (!saved?.id || store.jobs.has(saved.id)) continue;
+      const age = now - Number(saved.createdAt || 0);
+      if (age > KEEP_MS || (saved.status === "error" && age > KEEP_ERROR_MS)) {
+        if (saved.audioPath) rmSync(saved.audioPath, { force: true });
+        rmSync(file, { force: true });
+        continue;
+      }
+      saved.chapters ??= [];
+      saved.turns ??= [];
+      saved.script ??= [];
+      const job = recoverJob(saved);
+      store.jobs.set(job.id, job);
+      if (job !== saved) saveNow(job);
+    } catch {
+      // a half-written file is skipped, not fatal
+    }
+  }
+  if (names.length) console.log(`[lubian] restored ${store.jobs.size} episode(s) from ${jobsDir()}`);
+}
 
 function previewTurns(turns: ScriptTurn[], cast: CastMember[]): ViewTurn[] {
   return turns.map((turn) => {
@@ -76,6 +248,7 @@ export function toView(job: Job): JobView {
     progress: job.progress,
     speakers: job.speakers,
     minutes: job.minutes,
+    tone: job.tone,
     title: job.title,
     language: job.language,
     chapters: job.chapters,
@@ -95,6 +268,7 @@ export function toView(job: Job): JobView {
 }
 
 export function getJob(id: string): Job | undefined {
+  restore();
   return store.jobs.get(id);
 }
 
@@ -104,12 +278,15 @@ export function isBusy(): boolean {
 
 function patch(job: Job, partial: Partial<Job>) {
   Object.assign(job, partial);
+  if (partial.status) saveNow(job);
+  else saveSoon(job);
 }
 
 function releaseSecrets(job: Job) {
   job.article = "";
   job.engine.script.apiKey = "";
   job.engine.voice.apiKey = "";
+  saveNow(job);
 }
 
 function readTurns(raw: unknown, cast: CastMember[]): ScriptTurn[] | null {
@@ -133,11 +310,13 @@ function readTurns(raw: unknown, cast: CastMember[]): ScriptTurn[] | null {
 }
 
 async function sweep() {
-  const cutoff = Date.now() - 2 * 60 * 60 * 1000;
+  const now = Date.now();
   for (const [id, job] of store.jobs) {
-    if (job.createdAt < cutoff && job.status !== "running") {
+    if (job.status === "running" || job.status === "queued") continue;
+    const limit = job.status === "error" ? KEEP_ERROR_MS : KEEP_MS;
+    if (now - job.createdAt > limit) {
       if (job.audioPath) await rm(job.audioPath, { force: true });
-      store.jobs.delete(id);
+      forget(id);
     }
   }
 }
@@ -311,6 +490,7 @@ async function speak(job: Job) {
 }
 
 export function speakJob(id: string, rawTurns: unknown): { job?: Job; error?: string } {
+  restore();
   if (store.active) return { error: "这一桌还在谈。等这一集结束，再开始下一集。" };
   const job = store.jobs.get(id);
   if (!job || (job.status !== "draft" && job.status !== "done")) return { error: "稿子还没写好，或者这一集已经不在了。" };
@@ -327,6 +507,7 @@ export function speakJob(id: string, rawTurns: unknown): { job?: Job; error?: st
 }
 
 export function rewriteJob(id: string, index: number, rawTurns: unknown): { job?: Job; error?: string } {
+  restore();
   if (store.active) return { error: "这一桌还在谈。等这一集结束，再开始下一集。" };
   const job = store.jobs.get(id);
   if (!job || job.status !== "draft") return { error: "现在不能改这一句。稿子写好之后再重写。" };
@@ -381,6 +562,7 @@ export function startJob(
   tone = "chat",
   output: "auto" | Lang = "auto",
 ): { job: Job; error?: string } {
+  restore();
   if (store.active) {
     return { job: [...store.jobs.values()].find((item) => item.status === "running") as Job, error: "这一桌还在谈。等这一集结束，再开始下一集。" };
   }
@@ -417,6 +599,7 @@ export function startJob(
     createdAt: Date.now(),
   };
   store.jobs.set(job.id, job);
+  saveNow(job);
   store.active = true;
   void run(job);
   return { job };
@@ -424,6 +607,7 @@ export function startJob(
 
 export function audioPathFor(id: string): { file: string; ext: "mp3" | "wav"; title: string } | null {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  restore();
   const job = store.jobs.get(id);
   if (!job?.audioPath || job.status !== "done") return null;
   const ext = job.audioExt;
