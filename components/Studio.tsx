@@ -366,6 +366,7 @@ export default function Studio() {
     audio.addEventListener("play", onPlay);
     audio.addEventListener("pause", onStop);
     audio.addEventListener("ended", onStop);
+    audio.addEventListener("seeked", publish);
     audio.addEventListener("loadedmetadata", restore);
     if (audio.readyState >= 1) restore();
     publish();
@@ -374,6 +375,7 @@ export default function Studio() {
       audio.removeEventListener("play", onPlay);
       audio.removeEventListener("pause", onStop);
       audio.removeEventListener("ended", onStop);
+      audio.removeEventListener("seeked", publish);
       audio.removeEventListener("loadedmetadata", restore);
     };
   }, [audioSrc]);

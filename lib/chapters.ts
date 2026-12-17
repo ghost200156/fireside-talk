@@ -25,3 +25,21 @@ export function chapterTicks(
   }
   return ticks;
 }
+
+export function chapterFile(options: {
+  title: string;
+  duration: number;
+  chapters: { label: string; start: number; end?: number }[];
+}): string {
+  const clean = (value: string) => value.replace(/[\r\n=;#]/g, " ").trim().slice(0, 80);
+  const marks = options.chapters.filter((chapter) => clean(chapter.label) && chapter.start >= 0);
+  if (marks.length < 2 || options.duration <= 0) return "";
+  const lines = [";FFMETADATA1", `title=${clean(options.title) || "炉边"}`, "artist=炉边"];
+  marks.forEach((chapter, index) => {
+    const start = Math.round(chapter.start * 1000);
+    const next = marks[index + 1]?.start ?? options.duration;
+    const end = Math.max(start + 200, Math.round((chapter.end ?? next) * 1000));
+    lines.push("", "[CHAPTER]", "TIMEBASE=1/1000", `START=${start}`, `END=${end}`, `title=${clean(chapter.label)}`);
+  });
+  return `${lines.join("\n")}\n`;
+}

@@ -3,6 +3,7 @@ import { rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { member, scriptLabel, voiceLabel, voiceNote } from "./cast";
+import { chapterTicks } from "./chapters";
 import { ggufPath, prepareModels } from "./models";
 import { shortfall } from "./plan";
 import { rewriteLine, writeScript } from "./script";
@@ -267,6 +268,7 @@ async function speak(job: Job) {
       id: job.id,
       samples: spoken.samples,
       sampleRate: spoken.sampleRate,
+      chapters: chapterTicks(spoken.turns, job.chapters),
       title: job.title,
       lang: job.language,
     });

@@ -1,8 +1,10 @@
 import { spawn } from "node:child_process";
+import { rmSync, writeFileSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { member } from "./cast";
+import { chapterFile } from "./chapters";
 import { mixDialogue, rms, type Clip } from "./mix";
 import { voiceDir, zipvoicePaths } from "./models";
 import { openAiVoices, remoteSpeech } from "./remote";
@@ -323,44 +325,60 @@ function encodeWav(samples: Float32Array, sampleRate: number): Buffer {
   return Buffer.concat([header, pcm]);
 }
 
-function encodeMp3(samples: Float32Array, sampleRate: number, title: string, comment: string): Promise<Buffer | null> {
+function encodeMp3(samples: Float32Array, sampleRate: number, title: string, comment: string, meta = ""): Promise<Buffer | null> {
   return new Promise((resolve) => {
-    const child = spawn(
-      "ffmpeg",
-      [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-f",
-        "f32le",
-        "-ar",
-        String(sampleRate),
-        "-ac",
-        "1",
-        "-i",
-        "pipe:0",
-        "-codec:a",
-        "libmp3lame",
-        "-b:a",
-        "80k",
-        "-metadata",
-        "artist=炉边",
-        "-metadata",
-        `title=${title.replace(/[\r\n=]/g, " ").slice(0, 80)}`,
-        "-metadata",
-        `comment=${comment.replace(/[\r\n]/g, " ").slice(0, 240)}`,
-        "-f",
-        "mp3",
-        "pipe:1",
-      ],
-      { stdio: ["pipe", "pipe", "pipe"] },
+    const args = [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-f",
+      "f32le",
+      "-ar",
+      String(sampleRate),
+      "-ac",
+      "1",
+      "-i",
+      "pipe:0",
+    ];
+    let metaPath = "";
+    if (meta) {
+      metaPath = path.join(tmpdir(), `lubian-${process.pid}-chapters.txt`);
+      writeFileSync(metaPath, meta);
+      args.push("-i", metaPath, "-map_metadata", "1");
+    }
+    args.push(
+      "-codec:a",
+      "libmp3lame",
+      "-b:a",
+      "80k",
+      "-metadata",
+      "artist=炉边",
+      "-metadata",
+      `title=${title.replace(/[\r\n=]/g, " ").slice(0, 80)}`,
+      "-metadata",
+      `comment=${comment.replace(/[\r\n]/g, " ").slice(0, 240)}`,
+      "-f",
+      "mp3",
+      "pipe:1",
     );
+    const child = spawn("ffmpeg", args, { stdio: ["pipe", "pipe", "pipe"] });
     const chunks: Buffer[] = [];
     child.stdout.on("data", (chunk) => chunks.push(chunk as Buffer));
-    child.on("error", () => resolve(null));
+    let settled = false;
+    const finish = (buffer: Buffer | null) => {
+      if (settled) return;
+      settled = true;
+      if (metaPath) rmSync(metaPath, { force: true });
+      resolve(buffer);
+    };
+    child.on("error", () => {
+      if (meta) void encodeMp3(samples, sampleRate, title, comment).then(finish);
+      else finish(null);
+    });
     child.on("close", (code) => {
-      if (code === 0 && chunks.length) resolve(Buffer.concat(chunks));
-      else resolve(null);
+      if (code === 0 && chunks.length) finish(Buffer.concat(chunks));
+      else if (meta) void encodeMp3(samples, sampleRate, title, comment).then(finish);
+      else finish(null);
     });
     const payload = Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength);
     child.stdin.end(payload);
@@ -388,13 +406,19 @@ export async function writeEpisode(options: {
   sampleRate: number;
   title: string;
   lang: Lang;
+  chapters?: { label: string; start: number; end?: number }[];
 }): Promise<{ file: string; ext: "mp3" | "wav" }> {
   const dir = await resolveAudioDir();
   const comment =
     options.lang === "zh"
       ? "Speech synthesized locally with open-source Kokoro 82M v1.1. Not a recording of a real person. Dialogue by Qwen3-4B-Instruct-2507."
       : "Speech synthesized locally with open-source Kokoro 82M v0.19. Not a recording of a real person. Dialogue by Qwen3-4B-Instruct-2507.";
-  const mp3 = await encodeMp3(options.samples, options.sampleRate, options.title || "炉边", comment);
+  const meta = chapterFile({
+    title: options.title || "炉边",
+    duration: options.samples.length / options.sampleRate,
+    chapters: options.chapters || [],
+  });
+  const mp3 = await encodeMp3(options.samples, options.sampleRate, options.title || "炉边", comment, meta);
   if (mp3 && mp3.length > 1000) {
     const file = path.join(dir, `${options.id}.mp3`);
     await writeFile(file, mp3);
