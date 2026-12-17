@@ -43,3 +43,9 @@ check(headline("可是，财务组后来在群里说，他们想再看一次。"
 check(headline("Right.") === "Right", "a tiny line still gives a name");
 
 console.log("chapter checks ok");
+
+{
+  const long = headline("沉默不发言者常被忽略，真正被遗漏的是已表达却没被接住的意见");
+  check(long === "沉默不发言者常被忽略", "an outline beat is cut at its first clause: " + long);
+  console.log("chapter beat checks ok");
+}

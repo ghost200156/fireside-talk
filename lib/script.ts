@@ -1,4 +1,5 @@
 import { castFor, member } from "./cast";
+import { headline } from "./chapters";
 import { chapterBudget, chapterPlan, keepWriting, planFor, usesChapters, type DurationPlan } from "./plan";
 import { estimateSpeechSeconds, fitToLength, speechBudget } from "./speech";
 import { remoteComplete } from "./remote";
@@ -545,6 +546,7 @@ async function writeLong(options: {
       break;
     }
     let aim = chapters[part];
+    const invented = !aim;
     if (!aim) {
       aim = options.language === "zh" ? `一个还没吵过的具体反对，不要重复：${chapters.slice(-3).join("；")}` : `A new objection, not a repeat of: ${chapters.slice(-3).join("; ")}`;
       chapters.push(aim);
@@ -657,7 +659,9 @@ async function writeLong(options: {
       if (turns.length >= 24) break;
       continue;
     }
-    marks.push({ label: aim.replace(/\s+/g, " ").trim().slice(0, 22), turn: turns.length });
+    // An extra stretch has no outline beat of its own; its instruction text must never become a chapter title.
+    const opener = piece.find((turn) => turn.text.replace(/[\s\p{P}]/gu, "").length >= 8) ?? piece[0];
+    marks.push({ label: headline(invented ? opener.text : aim), turn: turns.length });
     turns.push(...piece);
     remember(part + 1);
     const estimate = estimateSpeechSeconds(turns, options.language);
