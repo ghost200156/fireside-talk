@@ -1417,7 +1417,7 @@ export default function Studio() {
                       }
                     }}
                   >
-                    <canvas ref={canvasRef} />
+                    <canvas ref={canvasRef} aria-hidden="true" />
                     {chapterList.map((chapter) => (
                       <span
                         key={`${chapter.turn}-${chapter.start}`}
@@ -1656,6 +1656,11 @@ export default function Studio() {
                     />
                   </label>
                 ) : null}
+                {shelfNeedle ? (
+                  <p className="sr-only" role="status">
+                    找到 {shelfMatches.length} 集
+                  </p>
+                ) : null}
                 <div className="tickets">
                   {shelfMatches.map(({ item, hit }) => (
                     <div key={item.id} className={browsing && library?.id === item.id ? "ticket on" : "ticket"}>
@@ -1673,7 +1678,7 @@ export default function Studio() {
                           </small>
                         ) : null}
                       </button>
-                      <button type="button" className="texty" onClick={() => void forgetSaved(item.id)}>
+                      <button type="button" className="texty" aria-label={`把「${item.title || "未名"}」移出`} onClick={() => void forgetSaved(item.id)}>
                         移出
                       </button>
                     </div>
