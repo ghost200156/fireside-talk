@@ -589,6 +589,43 @@ h1 {
 
 .wave canvas { width: 100%; height: 64px; display: block; }
 
+.tick {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  width: 2px;
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.chapters {
+  list-style: none;
+  display: flex;
+  gap: 8px 16px;
+  overflow-x: auto;
+  margin: 4px 0 12px;
+  padding: 0;
+}
+
+.chapters button {
+  border: 0;
+  background: transparent;
+  color: #e6d8c8;
+  text-align: left;
+  padding: 4px 0;
+  max-width: 16em;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.chapters button span {
+  display: block;
+  color: var(--amber);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
 .wave i {
   position: absolute;
   top: 0;

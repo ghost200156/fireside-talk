@@ -1,4 +1,4 @@
-import type { Lang, Minutes, ViewTurn } from "./types";
+import type { ChapterMark, Lang, Minutes, ViewTurn } from "./types";
 
 export type ShelfMeta = {
   id: string;
@@ -8,6 +8,7 @@ export type ShelfMeta = {
   minutes: Minutes;
   language: Lang;
   turns: ViewTurn[];
+  chapters?: ChapterMark[];
   peaks: number[];
   warning: string;
   voiceNote: string;

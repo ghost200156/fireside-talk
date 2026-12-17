@@ -8,7 +8,7 @@ import { shortfall } from "./plan";
 import { rewriteLine, writeScript } from "./script";
 import { cleanArticle, detectLanguage } from "./text";
 import { releaseVoices, synthesizeDialogue, writeEpisode } from "./tts";
-import type { CastMember, EngineConfig, JobView, Lang, Minutes, Pause, SeatCount, SpeakerId, ViewTurn } from "./types";
+import type { CastMember, ChapterMark, EngineConfig, JobView, Lang, Minutes, Pause, SeatCount, SpeakerId, ViewTurn } from "./types";
 import type { ScriptTurn } from "./types";
 
 type Job = {
@@ -25,6 +25,7 @@ type Job = {
   script: ScriptTurn[];
   title: string;
   language: Lang;
+  chapters: ChapterMark[];
   turns: ViewTurn[];
   speakingIndex: number | null;
   duration: number;
@@ -74,6 +75,7 @@ export function toView(job: Job): JobView {
     minutes: job.minutes,
     title: job.title,
     language: job.language,
+    chapters: job.chapters,
     cast: job.cast,
     turns: job.turns,
     speakingIndex: job.speakingIndex,
@@ -185,6 +187,7 @@ async function run(job: Job) {
     patch(job, {
       title: script.title,
       language: script.language,
+      chapters: script.chapters,
       note: [script.note, job.host ? `${job.cast[0]?.name || "第一位"}负责开场，收束时再把谈过的一点说回来。` : ""].filter(Boolean).join(" "),
       warning: script.warning,
       script: script.turns,
@@ -382,6 +385,7 @@ export function startJob(article: string, speakers: SeatCount, minutes: Minutes,
     script: [],
     title: "",
     language,
+    chapters: [],
     turns: [],
     speakingIndex: null,
     duration: 0,

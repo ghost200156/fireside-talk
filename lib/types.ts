@@ -40,6 +40,11 @@ export type ScriptTurn = {
   barge: boolean;
 };
 
+export type ChapterMark = {
+  label: string;
+  turn: number;
+};
+
 export type ViewTurn = {
   speaker: SpeakerId;
   name: string;
@@ -62,6 +67,7 @@ export type JobView = {
   minutes: Minutes;
   title: string;
   language: Lang;
+  chapters: ChapterMark[];
   cast: CastMember[];
   turns: ViewTurn[];
   speakingIndex: number | null;

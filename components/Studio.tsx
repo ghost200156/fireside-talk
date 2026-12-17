@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { chapterTicks } from "@/lib/chapters";
 import { CAST, CAST_PRESETS, DEFAULT_VOICE, SCRIPT_ENGINE, SCRIPT_LABEL, VOICE_HONEST, VOICE_PRESETS, emptyEngine, resolveCast, voiceLabel } from "@/lib/cast";
 import { PLANS, shortRatio } from "@/lib/plan";
 import { estimateSpeechSeconds } from "@/lib/speech";
@@ -173,6 +174,7 @@ export default function Studio() {
   peaksRef.current = activePeaks;
   const shownCast = browsing && library ? uniqueVoices(library.turns) : job?.cast?.length ? job.cast : cast;
   const shownWarning = browsing && library ? library.warning : job?.warning;
+  const chapterList = chapterTicks(activeTurns, (browsing && library?.chapters) || job?.chapters || []);
   const lineCast = job?.cast?.length ? job.cast : cast;
   const listTurns: ViewTurn[] =
     draft && draftLines
@@ -432,6 +434,7 @@ export default function Studio() {
             peaks: snapshot.peaks,
             warning: snapshot.warning,
             voiceNote: snapshot.voiceNote,
+            chapters: snapshot.chapters,
           },
           await response.blob(),
         );
@@ -1105,6 +1108,16 @@ export default function Studio() {
                     }}
                   >
                     <canvas ref={canvasRef} />
+                    {chapterList.map((chapter) => (
+                      <span
+                        key={`${chapter.turn}-${chapter.start}`}
+                        className="tick"
+                        style={{
+                          left: `${activeDuration ? (chapter.start / activeDuration) * 100 : 0}%`,
+                          background: activeTurns[chapter.turn]?.tint || "var(--amber)",
+                        }}
+                      />
+                    ))}
                   </div>
                   <div className="times">
                     <span>{fmt(clock)}</span>
@@ -1128,6 +1141,18 @@ export default function Studio() {
                 </div>
                 <audio ref={audioRef} src={audioSrc} preload="auto" />
               </div>
+            ) : null}
+            {chapterList.length > 1 ? (
+              <ol className="chapters">
+                {chapterList.map((chapter) => (
+                  <li key={`${chapter.turn}-${chapter.label}`}>
+                    <button type="button" onClick={() => seek(activeDuration ? chapter.start / activeDuration : 0)}>
+                      <span>{fmt(chapter.start)}</span>
+                      {chapter.label}
+                    </button>
+                  </li>
+                ))}
+              </ol>
             ) : null}
             {current ? (
               <p className="now-speaking" style={{ color: current.tint }} aria-live="polite">

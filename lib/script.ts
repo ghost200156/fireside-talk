@@ -16,7 +16,7 @@ import {
   validateTurns,
   warningFor,
 } from "./text";
-import type { CastMember, EngineConfig, Lang, Minutes, ScriptTurn, SeatCount } from "./types";
+import type { CastMember, ChapterMark, EngineConfig, Lang, Minutes, ScriptTurn, SeatCount } from "./types";
 
 type Progress = {
   detail: string;
@@ -276,7 +276,7 @@ async function produce(options: {
   host?: boolean;
   complete: Completer;
   onProgress: (progress: Progress) => void;
-}): Promise<{ title: string; turns: ScriptTurn[]; warning: string; note: string; language: Lang }> {
+}): Promise<{ title: string; turns: ScriptTurn[]; warning: string; note: string; language: Lang; chapters: ChapterMark[] }> {
   const draft = async (repair: string | null, progress: number) => {
     options.onProgress({
       detail: repair ? "上一版不够像聊天，正在重写…" : "正在把要点写成一场对谈…",
@@ -332,6 +332,7 @@ async function produce(options: {
     warning: warningFor(problem),
     note: options.note,
     language: options.language,
+    chapters: [] as ChapterMark[],
   };
 }
 
@@ -400,7 +401,7 @@ async function writeLong(options: {
   article: string;
   complete: Completer;
   onProgress: (progress: Progress) => void;
-}): Promise<{ title: string; turns: ScriptTurn[]; warning: string; note: string; language: Lang }> {
+}): Promise<{ title: string; turns: ScriptTurn[]; warning: string; note: string; language: Lang; chapters: ChapterMark[] }> {
   const budget = chapterBudget(options.minutes);
   const deadline = Date.now() + budget.deadlineMs;
   const shape = chapterPlan(options.minutes);
@@ -446,6 +447,7 @@ async function writeLong(options: {
   }
   if (chapters.length < 4) chapters = fallbackChapters(options.article);
   const turns: ScriptTurn[] = [];
+  const marks: ChapterMark[] = [];
   const notes: string[] = [`这场 ${options.minutes} 分钟是分段写成的，声音再接成一集。`];
   let stoppedEarly = false;
   const stretchCap = Math.min(16, budget.parts + 4);
@@ -570,6 +572,7 @@ async function writeLong(options: {
       if (turns.length >= 24) break;
       continue;
     }
+    marks.push({ label: aim.replace(/\s+/g, " ").trim().slice(0, 22), turn: turns.length });
     turns.push(...piece);
     const estimate = estimateSpeechSeconds(turns, options.language);
     options.onProgress({
@@ -593,6 +596,7 @@ async function writeLong(options: {
     warning: estimate < budget.warnBelow ? notes[notes.length - 1] : "",
     note: notes.filter((item, index) => index === 0 || item !== notes[notes.length - 1] || estimate >= budget.warnBelow).join(" "),
     language: options.language,
+    chapters: marks,
   };
 }
 
@@ -676,7 +680,7 @@ export async function writeScript(options: {
   host?: boolean;
   engine: EngineConfig;
   onProgress: (progress: Progress) => void;
-}): Promise<{ title: string; turns: ScriptTurn[]; warning: string; note: string; language: Lang }> {
+}): Promise<{ title: string; turns: ScriptTurn[]; warning: string; note: string; language: Lang; chapters: ChapterMark[] }> {
   const language = detectLanguage(options.article);
   const plan = planFor(options.minutes);
   if (options.engine.script.provider === "openai") {
