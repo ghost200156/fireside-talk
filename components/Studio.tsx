@@ -2,15 +2,18 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import dynamic from "next/dynamic";
 import { chapterTicks } from "@/lib/chapters";
-import { toShowNotes, toSrt, toVtt } from "@/lib/notes";
 import { CAST, CAST_PRESETS, DEFAULT_VOICE, SCRIPT_ENGINE, SCRIPT_LABEL, VOICE_HONEST, VOICE_PRESETS, emptyEngine, resolveCast, voiceLabel } from "@/lib/cast";
 import { PLANS, shortRatio } from "@/lib/plan";
 import { estimateSpeechSeconds } from "@/lib/speech";
 import { SAMPLES } from "@/lib/samples";
-import { drawCard } from "@/lib/card";
 import { SHELF_LIMIT, forgetEpisode, listEpisodes, loadAudio, saveEpisode, type ShelfMeta } from "@/lib/shelf";
 import type { EngineConfig, JobView, Minutes, SeatCount, SpeakerId, ViewTurn } from "@/lib/types";
+
+// Opened only on request, so their code stays out of the first load.
+const HelpDialog = dynamic(() => import("@/components/HelpDialog"), { ssr: false });
+const SettingsPanel = dynamic(() => import("@/components/SettingsPanel"), { ssr: false });
 
 const STAGES = ["准备", "对谈", "改稿", "出声", "完成"];
 const SEATS: SeatCount[] = [2, 3, 4, 5, 6];
@@ -920,6 +923,7 @@ export default function Studio() {
   function downloadNotes() {
     if (!activeTurns.length) return;
     const title = episodeTitle();
+    void import("@/lib/notes").then(({ toShowNotes }) =>
     downloadText(
       `${title}-节目单.md`,
       toShowNotes({
@@ -929,14 +933,17 @@ export default function Studio() {
         minutes: (browsing && library ? library.minutes : job?.minutes) || minutes,
       }),
       "text/markdown;charset=utf-8",
-    );
+    ));
   }
 
   function downloadCaptions(kind: "vtt" | "srt") {
     if (!activeTurns.length) return;
     const title = episodeTitle();
-    if (kind === "vtt") downloadText(`${title}.vtt`, toVtt(activeTurns), "text/vtt;charset=utf-8");
-    else downloadText(`${title}.srt`, toSrt(activeTurns), "application/x-subrip;charset=utf-8");
+    const turns = activeTurns;
+    void import("@/lib/notes").then(({ toVtt, toSrt }) => {
+      if (kind === "vtt") downloadText(`${title}.vtt`, toVtt(turns), "text/vtt;charset=utf-8");
+      else downloadText(`${title}.srt`, toSrt(turns), "application/x-subrip;charset=utf-8");
+    });
   }
 
   async function downloadCard() {
@@ -946,6 +953,7 @@ export default function Studio() {
       const style = getComputedStyle(document.documentElement);
       const serif = `${style.getPropertyValue("--font-serif").trim() || "serif"}, "Noto Serif CJK SC", serif`;
       const sans = `${style.getPropertyValue("--font-sans").trim() || "sans-serif"}, "Noto Sans CJK SC", sans-serif`;
+      const { drawCard } = await import("@/lib/card");
       const blob = await drawCard({ title: browsing && library ? library.title : job?.title || "", turns: activeTurns, peaks: activePeaks, duration: activeDuration, serif, sans });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -1835,160 +1843,21 @@ export default function Studio() {
           <span>若你自己填了兼容接口，费用由那个服务收取</span>
         </footer>
       </div>
-      {helpOpen ? (
-        <div className="settings-scrim" onClick={() => setHelpOpen(false)}>
-          <div className="settings help" role="dialog" aria-modal="true" aria-label="快捷键" onClick={(event) => event.stopPropagation()}>
-            <div className="settings-head">
-              <h2>快捷键</h2>
-              <button type="button" className="texty" onClick={() => setHelpOpen(false)}>
-                关上
-              </button>
-            </div>
-            <ul className="keys">
-              <li><kbd>空格</kbd><kbd>K</kbd> 播放或暂停</li>
-              <li><kbd>←</kbd><kbd>→</kbd> 后退或前进 15 秒</li>
-              <li><kbd>Home</kbd><kbd>End</kbd> 进度条的开头和结尾</li>
-              <li>焦点在某一句上时，<kbd>回车</kbd>跳到那一句</li>
-              <li><kbd>?</kbd> 打开这个说明，<kbd>Esc</kbd> 关上</li>
-            </ul>
-            <p className="field-note">焦点在输入框里时，这些键仍用来打字。播放位置会记在这台浏览器里，下次打开同一集接着听。</p>
-          </div>
-        </div>
-      ) : null}
+      {helpOpen ? <HelpDialog onClose={() => setHelpOpen(false)} /> : null}
       {settingsOpen ? (
-        <div className="settings-scrim" onClick={() => setSettingsOpen(false)}>
-          <aside
-            className="settings"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="settings-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="settings-head">
-              <div>
-                <p className="eyebrow">模型</p>
-                <h2 id="settings-title">谁来写，谁来开口</h2>
-              </div>
-              <button type="button" className="texty" onClick={() => setSettingsOpen(false)}>
-                收起
-              </button>
-            </div>
-            <p className="settings-lead">什么都不改，就用已经放在本机的开源模型。不需要密钥，也不收费。</p>
-            <section>
-              <h3>文稿</h3>
-              <div className="seats" role="radiogroup" aria-label="文稿模型">
-                <button type="button" className={engine.script.provider === "local" ? "seat on" : "seat"} onClick={() => updateScript({ provider: "local" })}>
-                  <strong>本机 Qwen3</strong>
-                  <small>开源，不收费</small>
-                </button>
-                <button
-                  type="button"
-                  className={engine.script.provider === "openai" ? "seat on" : "seat"}
-                  onClick={() => updateScript({ provider: "openai", model: engine.script.model === SCRIPT_ENGINE ? "" : engine.script.model })}
-                >
-                  <strong>兼容接口</strong>
-                  <small>你自己的密钥</small>
-                </button>
-              </div>
-              {engine.script.provider === "local" ? (
-                <p className="field-note">Qwen3-4B-Instruct-2507，在这台机器上跑。换模型请改用兼容接口。</p>
-              ) : (
-                <div className="fields">
-                  <label>
-                    模型
-                    <input value={engine.script.model} placeholder="模型名称" onChange={(event) => updateScript({ model: event.target.value })} />
-                  </label>
-                  <label>
-                    接口地址
-                    <input value={engine.script.endpoint} placeholder="https://…/v1" onChange={(event) => updateScript({ endpoint: event.target.value })} />
-                  </label>
-                  <label>
-                    密钥
-                    <input type="password" autoComplete="off" value={engine.script.apiKey} placeholder="只留在这台浏览器" onChange={(event) => updateScript({ apiKey: event.target.value })} />
-                  </label>
-                </div>
-              )}
-            </section>
-            <section>
-              <h3>声音</h3>
-              <div className="seats" role="radiogroup" aria-label="声音模型">
-                <button type="button" className={engine.voice.provider === "kokoro" ? "seat on" : "seat"} onClick={() => updateVoice({ provider: "kokoro" })}>
-                  <strong>Kokoro</strong>
-                  <small>六种音色</small>
-                </button>
-                <button type="button" className={engine.voice.provider === "zipvoice" ? "seat on" : "seat"} onClick={() => updateVoice({ provider: "zipvoice" })}>
-                  <strong>ZipVoice</strong>
-                  <small>中文更像说话</small>
-                </button>
-                <button
-                  type="button"
-                  className={engine.voice.provider === "openai" ? "seat on" : "seat"}
-                  onClick={() => updateVoice({ provider: "openai", model: engine.voice.model === "Kokoro 82M" || engine.voice.model.startsWith("ZipVoice") ? "" : engine.voice.model })}
-                >
-                  <strong>兼容接口</strong>
-                  <small>你自己的密钥</small>
-                </button>
-              </div>
-              {engine.voice.provider === "kokoro" ? (
-                <p className="field-note">默认。六个人的音高和语速是分开的，听得出是合成。不收费。</p>
-              ) : null}
-              {engine.voice.provider === "zipvoice" ? (
-                <p className="field-note">中文音高起伏更明显，也更清楚。参考音色只有两段新闻女声，人一多会重复。英文仍用 Kokoro，因为 ZipVoice 英文会丢词。不收费，第一次会再下载模型。</p>
-              ) : null}
-              {engine.voice.provider === "openai" ? (
-                <div className="fields">
-                  <label>
-                    模型
-                    <input value={engine.voice.model} placeholder="模型名称" onChange={(event) => updateVoice({ model: event.target.value })} />
-                  </label>
-                  <label>
-                    接口地址
-                    <input value={engine.voice.endpoint} placeholder="https://…/v1" onChange={(event) => updateVoice({ endpoint: event.target.value })} />
-                  </label>
-                  <label>
-                    密钥
-                    <input type="password" autoComplete="off" value={engine.voice.apiKey} placeholder="只留在这台浏览器" onChange={(event) => updateVoice({ apiKey: event.target.value })} />
-                  </label>
-                  <label>
-                    音色
-                    <input value={engine.voice.voice} placeholder="留空则按人分配；多个用逗号分开" onChange={(event) => updateVoice({ voice: event.target.value })} />
-                  </label>
-                </div>
-              ) : null}
-            </section>
-            <p className="field-note">密钥只留在这台浏览器里，随这一次生成发出。炉边不保存它。兼容接口必须是公网地址，本机和内网不会去连。费用由那个服务向你收取。</p>
-            {engine.script.provider === "openai" || engine.voice.provider === "openai" ? (
-              <div className="probe">
-                {engine.script.provider === "openai" ? (
-                  <button type="button" className="texty" onClick={() => void testConnection("script")}>
-                    试文稿接口
-                  </button>
-                ) : null}
-                {engine.voice.provider === "openai" ? (
-                  <button type="button" className="texty" onClick={() => void testConnection("voice")}>
-                    试声音接口
-                  </button>
-                ) : null}
-                {probe ? (
-                  <p className="field-note" role="status">
-                    {probe}
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
-            <button
-              type="button"
-              className="texty"
-              onClick={() => {
-                window.localStorage.removeItem(STORAGE_KEY);
-                setEngine(emptyEngine());
-                setProbe("");
-              }}
-            >
-              恢复默认的开源模型
-            </button>
-          </aside>
-        </div>
+        <SettingsPanel
+          engine={engine}
+          probe={probe}
+          onClose={() => setSettingsOpen(false)}
+          updateScript={updateScript}
+          updateVoice={updateVoice}
+          testConnection={testConnection}
+          onReset={() => {
+            window.localStorage.removeItem(STORAGE_KEY);
+            setEngine(emptyEngine());
+            setProbe("");
+          }}
+        />
       ) : null}
     </>
   );
