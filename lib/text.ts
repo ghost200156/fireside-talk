@@ -202,14 +202,15 @@ export function readTitle(raw: unknown, fallback: string): string {
   return title.slice(0, 28);
 }
 
-export function validateTurns(turns: ScriptTurn[], speakers: SeatCount, lang: Lang = "zh"): string | null {
+export function validateTurns(turns: ScriptTurn[], speakers: SeatCount, lang: Lang = "zh", tone?: string): string | null {
   if (turns.length < 8) return "short";
   const used = new Set(turns.map((turn) => turn.speaker));
   const need = speakers <= 3 ? speakers : 3;
   if (used.size < need) return "speakers";
   const questions = turns.filter((turn) => /[?？]/.test(turn.text)).length;
   if (questions < 2) return "questions";
-  if (turns.length >= 10 && questions / turns.length > 0.45) return "pingpong";
+  // An interview is meant to be led by questions, so only the other tones are held to this.
+  if (tone !== "interview" && turns.length >= 10 && questions / turns.length > 0.45) return "pingpong";
   const shorts = turns.filter((turn) =>
     lang === "en" ? turn.text.trim().split(/\s+/).filter(Boolean).length <= 5 : turn.text.length <= 12,
   ).length;

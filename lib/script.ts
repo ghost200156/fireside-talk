@@ -169,7 +169,7 @@ function systemPrompt(lang: Lang, speakers: SeatCount, plan: DurationPlan, cast?
       usesChapters(plan.minutes) ? "" : `全场说出口的字加起来不要超过约 ${speechBudget(plan.minutes * 60, plan.maxTurns, "zh")} 字，宁可多几句短接话，也不要长句。`,
       lineRule(lang, plan),
       "至少两次追问，至少一次温和反对，至少两次很短的接话。不要每句都是问句，至少四句是判断。",
-      "问句最多占三分之一，不要一问一答。不要连着两句用同一个词开头，「所以」「对」「没错」全场各最多用两次。回答先说文章里的一个具体细节（地点、数字、时间、一个人），再说看法。可以打断：有人话说到一半被接过去，用破折号收尾。",
+      "问句最多占三分之一，不要一问一答。不要连着两句用同一个词开头，「所以」「对」「没错」全场各最多用两次。回答先说文章里写到的一个具体细节，再说看法。文章里没有的地名、人名、数字一律不许编。可以打断：有人话说到一半被接过去，用破折号收尾。",
       "必须争文章里的一个具体例子，也必须有人把文章里已有的反对意见说出来。",
       "整段最多一句 barge 为 true，而且那一句不超过 12 个字。其余 barge 为 false。",
       "不要说欢迎收听，不要自我介绍，不要首先其次最后，不要复述原文原句。",
@@ -190,7 +190,7 @@ function systemPrompt(lang: Lang, speakers: SeatCount, plan: DurationPlan, cast?
     usesChapters(plan.minutes) ? "" : `Keep the whole script under about ${speechBudget(plan.minutes * 60, plan.maxTurns, "en")} spoken words; prefer quick exchanges to long lines.`,
     lineRule(lang, plan),
     "Include at least two follow-up questions, one gentle disagreement, and two very short reactions. Do not make every line a question.",
-    "At most a third of the lines are questions; this is not a Q&A. Never start two lines in a row with the same word, and use So, Exactly, or Right at most twice each. An answer names a concrete detail from the article (a place, a number, a time, a person) before giving a view. Mix rhythms: a few three-word reactions (\"Hold on.\", \"Fair.\", \"Not quite.\"), some full sentences, and one line that gets cut off with an em dash.",
+    "At most a third of the lines are questions; this is not a Q&A. Never start two lines in a row with the same word, and use So, Exactly, or Right at most twice each. An answer names a concrete detail that is actually in the article before giving a view. Never invent place names, people, or numbers that the article does not mention. Mix rhythms: a few three-word reactions (\"Hold on.\", \"Fair.\", \"Not quite.\"), some full sentences, and one line that gets cut off with an em dash.",
     "Argue one concrete detail from the article, and have someone say the objection that is already in it.",
     "At most one line has barge true, and that line is under 8 words. Every other barge is false.",
     "No welcome, no introductions, no firstly-secondly-finally, no quoting the source sentence verbatim.",
@@ -373,11 +373,11 @@ async function produce(options: {
   };
 
   let script = await draft(null, 0.34);
-  let problem = validateTurns(script.turns, options.speakers, options.language);
+  let problem = validateTurns(script.turns, options.speakers, options.language, options.tone);
   const allowRepair = options.plan.minutes <= 3 || problem === "short" || problem === "speakers";
   if (allowRepair && problem && (script.turns.length < 6 || problem === "questions" || problem === "speakers" || problem === "flat" || problem === "pingpong")) {
     const retry = await draft(repairHint(problem, options.language), 0.4);
-    const retryProblem = validateTurns(retry.turns, options.speakers, options.language);
+    const retryProblem = validateTurns(retry.turns, options.speakers, options.language, options.tone);
     if (!retryProblem || retry.turns.length >= script.turns.length) {
       script = retry;
       problem = retryProblem;
@@ -394,7 +394,7 @@ async function produce(options: {
       script = { ...script, turns: fit.turns };
       const parts = [fit.tightened ? `${fit.tightened} 句太长，只留了前面的话` : "", fit.dropped ? `中间删掉了 ${fit.dropped} 句，好贴近 ${options.plan.minutes} 分钟` : ""].filter(Boolean);
       note = [note, `稿子比目标长：${parts.join("；")}。删掉的句子不会再出现，可以在改稿时调整，或重写整场。`].filter(Boolean).join(" ");
-      problem = validateTurns(script.turns, options.speakers, options.language);
+      problem = validateTurns(script.turns, options.speakers, options.language, options.tone);
     }
   }
   const names = [...new Set(script.turns.map((turn) => seated(options.speakers, options.cast).find((person) => person.id === turn.speaker)?.name || member(turn.speaker).name))].join("、");

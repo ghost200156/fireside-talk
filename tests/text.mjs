@@ -12,4 +12,5 @@ check(zh[2].text.startsWith("对齐"), "Chinese repeat dropped: " + zh[2].text);
 const qa = Array.from({ length: 12 }, (_, i) => t(i % 2 ? "zhou" : "lin", i % 3 === 2 ? "Yes, because the park is fenced off at night now." : "But what if it is closed?"));
 qa.push(t("lin","Hold on."), t("zhou","Fair."));
 check(validateTurns(qa, 2, "en") === "pingpong", "a Q&A ping-pong is caught: " + validateTurns(qa, 2, "en"));
+check(validateTurns(qa, 2, "en", "interview") !== "pingpong", "an interview may be led by questions");
 console.log("text checks ok");
