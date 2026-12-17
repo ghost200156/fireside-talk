@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Noto_Sans_SC, Noto_Serif_SC } from "next/font/google";
 import "./globals.css";
 
@@ -19,6 +19,16 @@ const sans = Noto_Sans_SC({
 export const metadata: Metadata = {
   title: "炉边 — 把文章谈成一集播客",
   description: "把一篇文章变成两到三个人的对谈。文稿与声音都在本机用开源模型生成，不调用付费接口。",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#110e0c" },
+    { media: "(prefers-color-scheme: light)", color: "#efe4d2" },
+  ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

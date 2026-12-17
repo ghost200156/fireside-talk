@@ -62,6 +62,8 @@ button, textarea, input { font: inherit; color: inherit; }
 
 button { cursor: pointer; }
 
+input[type="checkbox"], input[type="range"] { accent-color: var(--amber); }
+
 /* One press feeling everywhere: a quick dip, released on a soft spring. */
 .seat:active:not(:disabled), .primer:active:not(:disabled), .ticket:active, .transport > button:active, .rates button:active, button.download:active:not(:disabled) {
   transform: scale(0.97);
@@ -199,7 +201,7 @@ h1 {
   color: var(--cinnabar);
 }
 
-.count { margin: 0; color: var(--muted); font-size: 13px; }
+.count { margin: 0; color: var(--muted); font-size: 13px; white-space: nowrap; }
 
 .manuscript {
   width: 100%;
@@ -1274,6 +1276,30 @@ button.download:focus-visible { outline: 2px solid var(--paper); outline-offset:
 .script li:nth-child(7) { animation-delay: 180ms; }
 .script li:nth-child(8) { animation-delay: 210ms; }
 .script li:nth-child(n + 9) { animation-delay: 240ms; }
+
+/* Fingers need about 44px. Small text links keep their look but get an invisible, larger hit area. */
+@media (max-width: 880px), (pointer: coarse) {
+  .texty, .ticket > button:first-child { position: relative; }
+  .texty::after, .quiet button::after {
+    content: "";
+    position: absolute;
+    inset: -6px -9px;
+  }
+  .quiet button { position: relative; }
+  .rates button { min-height: 44px; }
+  .custom-minutes input { min-height: 44px; }
+  .line-tools select { padding: 8px 0; min-height: 40px; }
+  input[type="checkbox"] { width: 18px; height: 18px; }
+  input[type="range"] { min-height: 36px; }
+  .ticket > .texty { padding: 6px 2px; }
+}
+
+/* Notches and home indicators: content stays inside the safe area. */
+.wrap {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+.footer { padding-bottom: env(safe-area-inset-bottom, 0px); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
