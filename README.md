@@ -37,6 +37,8 @@ npm run start
 - 默认声音：Kokoro 82M，Apache-2.0。中文是 v1.1，英文是 v0.19，从 sherpa-onnx 的发布包下载。整条 Kokoro 路径连同文稿模型大约 3GB。
 - 可选声音：ZipVoice distill int8，Apache-2.0，再大约 180MB。只在设置里选它时才下载。
 
+下载会走环境变量 `HTTPS_PROXY` / `HTTP_PROXY`（只认 http 代理），`NO_PROXY` 里的地址直连。连不上 Hugging Face 时，可以把 `LUBIAN_HF_ENDPOINT` 或 `HF_ENDPOINT` 设成镜像地址，例如 `https://hf-mirror.com`。网断了会从断开的地方接着下（HTTP Range），最多试四次；文稿模型留下的 `.part` 下一次也会接着下，不会从头再来。2026-12-17 在一台只能通过本地 `127.0.0.1:7890` 代理上网的 Windows 电脑上，文稿模型就是这样下下来的。
+
 目录不能写时，模型和音频会放到系统临时目录。进程重启之后，临时目录里的那一集就没有了。要留下，请下载 mp3 或文稿。浏览器里最近几集存在本机 IndexedDB，不上传。
 
 ## 这一页能做什么

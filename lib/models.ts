@@ -1,17 +1,15 @@
-import { createWriteStream } from "node:fs";
 import { access, mkdir, rename, rm, stat } from "node:fs/promises";
-import { request as httpsRequest } from "node:https";
-import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { constants } from "node:fs";
+import { downloadFile, hfBase } from "./download";
 import type { Lang } from "./types";
 
 export const GGUF_NAME = "Qwen3-4B-Instruct-2507-Q4_K_M.gguf";
 const GGUF_BYTES = 2_497_280_736;
-const GGUF_URL =
-  "https://huggingface.co/bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf";
+const GGUF_PATH =
+  "/bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf";
 
 const VOICES: Record<Lang, { folder: string; archive: string; url: string; label: string }> = {
   zh: {
@@ -58,49 +56,6 @@ export async function resolveModelDir(): Promise<string> {
   return fallback;
 }
 
-function downloadFile(url: string, dest: string, onRatio: (ratio: number) => void, redirects = 0): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (redirects > 6) {
-      reject(new Error("下载跳转次数过多"));
-      return;
-    }
-    const lib = url.startsWith("http://") ? httpRequest : httpsRequest;
-    const req = lib(
-      url,
-      {
-        headers: { "User-Agent": "lubian/1.0", Accept: "*/*" },
-      },
-      (res) => {
-        const status = res.statusCode ?? 0;
-        if (status >= 300 && status < 400 && res.headers.location) {
-          res.resume();
-          const next = new URL(res.headers.location, url).toString();
-          downloadFile(next, dest, onRatio, redirects + 1).then(resolve, reject);
-          return;
-        }
-        if (status !== 200) {
-          res.resume();
-          reject(new Error(`下载失败（HTTP ${status}）`));
-          return;
-        }
-        const total = Number(res.headers["content-length"] || 0);
-        let got = 0;
-        res.on("data", (chunk: Buffer) => {
-          got += chunk.length;
-          if (total > 0) onRatio(Math.min(1, got / total));
-        });
-        const file = createWriteStream(dest);
-        res.pipe(file);
-        file.on("finish", () => file.close(() => resolve()));
-        file.on("error", reject);
-        res.on("error", reject);
-      },
-    );
-    req.setTimeout(30 * 60 * 1000, () => req.destroy(new Error("下载超时")));
-    req.on("error", reject);
-  });
-}
-
 async function fileSize(file: string): Promise<number> {
   try {
     const info = await stat(file);
@@ -132,12 +87,12 @@ async function ensureGguf(dir: string, onProgress: (ratio: number, label: string
     return;
   }
   const partial = `${target}.part`;
-  await rm(partial, { force: true });
+  if ((await fileSize(partial)) > GGUF_BYTES) await rm(partial, { force: true });
   onProgress(0, "文稿模型 Qwen3");
   try {
-    await downloadFile(GGUF_URL, partial, (ratio) => onProgress(ratio, "文稿模型 Qwen3"));
+    // A .part left by an earlier break is continued, not thrown away.
+    await downloadFile(`${hfBase()}${GGUF_PATH}`, partial, (ratio) => onProgress(ratio, "文稿模型 Qwen3"), { resume: true });
   } catch (error) {
-    await rm(partial, { force: true });
     throw new Error(
       `开源文稿模型下载失败。炉边不使用付费接口。${error instanceof Error ? error.message : ""}`.trim(),
     );
