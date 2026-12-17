@@ -1,4 +1,4 @@
-import { chapterFile, chapterTicks } from "../lib/chapters.ts";
+import { chapterFile, chapterTicks, headline } from "../lib/chapters.ts";
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -32,5 +32,14 @@ const file = chapterFile({
 check(file.startsWith(";FFMETADATA1"), "chapter metadata is an ffmpeg file");
 check(file.includes("START=6200") && file.includes("title=退出不是同意"), "a later chapter keeps its time and name");
 check(chapterFile({ title: "短", duration: 4, chapters: [{ label: "只有一段", start: 0 }] }) === "", "one chapter is not written into the file");
+
+const reactive = ["有没有人记得上周被否的方案？", "我记得。", "那方案在邮件里被退回过。", "所以白板上的箭头没指向任何事？", "没人。", "可是没人说清楚为什么放过去，这才是问题。", "对。", "嗯。", "没有。", "如果没人能复述，那决定就是模糊的。", "那为什么有人觉得这样好？", "因为快。"].map((text, index) => ({ text, start: index * 5, end: index * 5 + 4 }));
+const picked = chapterTicks(reactive);
+check(picked.length === 3, "still three chapters");
+check(picked.every((tick) => tick.label.length >= 6), "no chapter is named after a one-word reaction: " + picked.map((tick) => tick.label).join(" / "));
+check(picked[0].start === 0, "the first chapter starts at the top");
+check(picked[1].turn > picked[0].turn && picked[2].turn > picked[1].turn, "chapters stay in order");
+check(headline("可是，财务组后来在群里说，他们想再看一次。") === "财务组后来在群里说", "a chapter name skips a leading filler clause");
+check(headline("Right.") === "Right", "a tiny line still gives a name");
 
 console.log("chapter checks ok");

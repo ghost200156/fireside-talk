@@ -6,6 +6,22 @@ function tidy(label: string): string {
   return label.replace(/\s+/g, " ").trim().slice(0, 22);
 }
 
+/** How much a line carries: short reactions score low. */
+function substance(text: string): number {
+  const bare = text.replace(/[\s\p{P}]/gu, "");
+  const units = /[\u4e00-\u9fff]/.test(bare) ? bare.length : text.split(/\s+/).filter(Boolean).length * 2;
+  return Math.min(units, 12);
+}
+
+/** The first clause of a line, without trailing punctuation, short enough for a chapter list. */
+export function headline(text: string): string {
+  const clean = text.replace(/[「」『』“”"'‘’]/g, "").replace(/\s+/g, " ").trim();
+  const clauses = clean.split(/(?<=[，。！？；：,.!?;:])\s*/).map((part) => part.replace(/[，。！？；：,.!?;:…]+$/, "").trim());
+  const first = clauses.find((part) => substance(part) >= 6) ?? clauses[0] ?? "";
+  const label = tidy(first);
+  return label.length < first.length ? label.replace(/[\s，,、]+\S{0,1}$/, "") + "…" : label;
+}
+
 export function chapterTicks(
   turns: { text: string; start: number; end: number }[],
   marks: ChapterMark[] = [],
@@ -19,9 +35,23 @@ export function chapterTicks(
   const parts = turns.length >= 40 ? Math.min(6, Math.max(3, Math.round(turns[turns.length - 1].end / 300))) : 3;
   const size = Math.ceil(turns.length / parts);
   const ticks: ChapterTick[] = [];
-  for (let index = 0; index < turns.length; index += size) {
-    const label = tidy(turns[index].text);
-    if (label) ticks.push({ label, start: turns[index].start, turn: index });
+  let floor = -1;
+  for (let boundary = 0; boundary < turns.length; boundary += size) {
+    // A chapter should open on a line that says something, not on "没人。" or "Right."
+    let pick = -1;
+    let best = -1;
+    for (let index = Math.max(floor + 1, boundary - 1); index <= Math.min(turns.length - 1, boundary + 2); index += 1) {
+      const weight = substance(turns[index].text) * 10 - Math.abs(index - boundary);
+      if (weight > best) {
+        best = weight;
+        pick = index;
+      }
+    }
+    if (pick < 0) continue;
+    const at = boundary === 0 ? 0 : pick;
+    const label = headline(turns[pick].text);
+    if (label) ticks.push({ label, start: turns[at].start, turn: at });
+    floor = Math.max(at, pick);
   }
   return ticks;
 }
