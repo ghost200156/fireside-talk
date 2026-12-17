@@ -42,6 +42,7 @@ type Job = {
   error: string;
   article: string;
   createdAt: number;
+  resumed?: Array<"speak" | "write">;
 };
 
 type Store = { jobs: Map<string, Job>; active: boolean; restored: boolean; timers: Map<string, ReturnType<typeof setTimeout>> };
@@ -188,6 +189,53 @@ export function recoverJob(job: Job): Job {
   return { ...job, status: "error", stage: "停住了", detail: message, error: message, speakingIndex: null };
 }
 
+type Resume = { id: string; kind: "speak" | "write"; at: number };
+
+/** What an interrupted job can safely do again by itself. Jobs that used your own API keys cannot: keys are never saved. */
+export function resumeKind(saved: Pick<Job, "status" | "stage" | "script" | "minutes" | "article" | "engine" | "resumed">): Resume["kind"] | null {
+  if (saved.status !== "running" && saved.status !== "queued") return null;
+  const done = saved.resumed ?? [];
+  const ownVoice = saved.engine?.voice?.provider === "openai";
+  const ownScript = saved.engine?.script?.provider === "openai";
+  // Each step is retried by itself at most once, so a job that keeps crashing the server cannot loop.
+  if (saved.script?.length) return saved.stage === "出声" && !ownVoice && !done.includes("speak") ? "speak" : null;
+  if (saved.minutes < 12 && saved.article && !ownScript && !ownVoice && !done.includes("write")) return "write";
+  return null;
+}
+
+function resume(item: Resume) {
+  const job = store.jobs.get(item.id);
+  if (!job || store.active) return;
+  job.resumed = [...(job.resumed ?? []), item.kind];
+  if (item.kind === "speak") {
+    if (job.status !== "draft") return;
+    const started = speakJob(job.id, undefined);
+    if (started.error) {
+      saveNow(job);
+      return;
+    }
+    console.log(`[lubian] resumed speaking id=${job.id}`);
+    return;
+  }
+  if (job.status !== "error") return;
+  Object.assign(job, {
+    status: "queued",
+    stage: "准备",
+    detail: "服务重启过。正在用同样的设置从头写这一集…",
+    progress: 0.02,
+    error: "",
+    warning: "",
+    script: [],
+    turns: [],
+    chapters: [],
+    title: "",
+  });
+  store.active = true;
+  saveNow(job);
+  console.log(`[lubian] resumed writing id=${job.id}`);
+  void run(job);
+}
+
 function restore() {
   if (store.restored) return;
   store.restored = true;
@@ -198,6 +246,7 @@ function restore() {
     return;
   }
   const now = Date.now();
+  const candidates: Resume[] = [];
   for (const name of names) {
     const file = path.join(jobsDir(), name);
     try {
@@ -212,6 +261,8 @@ function restore() {
       saved.chapters ??= [];
       saved.turns ??= [];
       saved.script ??= [];
+      const kind = resumeKind(saved);
+      if (kind) candidates.push({ id: saved.id, kind, at: Number(saved.createdAt) || 0 });
       const job = recoverJob(saved);
       store.jobs.set(job.id, job);
       if (job !== saved) saveNow(job);
@@ -220,6 +271,14 @@ function restore() {
     }
   }
   if (names.length) console.log(`[lubian] restored ${store.jobs.size} episode(s) from ${jobsDir()}`);
+  // Only the newest interrupted episode is picked up again, once. Older ones stay as honest drafts.
+  const next = candidates.sort((a, b) => b.at - a.at)[0];
+  if (next) setTimeout(() => resume(next), 1500);
+}
+
+/** Called at server start (instrumentation.ts) so an interrupted episode resumes without waiting for a visitor. */
+export function warmUp() {
+  restore();
 }
 
 function previewTurns(turns: ScriptTurn[], cast: CastMember[]): ViewTurn[] {
