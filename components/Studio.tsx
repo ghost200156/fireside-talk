@@ -197,6 +197,7 @@ export default function Studio() {
   durationRef.current = activeDuration;
   peaksRef.current = activePeaks;
   const shownCast = browsing && library ? uniqueVoices(library.turns) : job?.cast?.length ? job.cast : cast;
+  const shownTitle = (browsing && library?.title) || job?.title || "";
   const shownWarning = browsing && library ? library.warning : job?.warning;
   const chapterList = chapterTicks(activeTurns, (browsing && library?.chapters) || job?.chapters || []);
   const lineCast = job?.cast?.length ? job.cast : cast;
@@ -414,8 +415,8 @@ export default function Studio() {
   }, [job?.speakingIndex, running]);
 
   useEffect(() => {
-    document.title = job?.title ? `${job.title} · 炉边` : "炉边 — 把文章谈成一集播客";
-  }, [job?.title]);
+    document.title = shownTitle ? `${shownTitle} · 炉边` : "炉边 — 把文章谈成一集播客";
+  }, [shownTitle]);
 
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("lubian-theme") === "day" ? "day" : "night";
@@ -1223,7 +1224,7 @@ export default function Studio() {
           </section>
           <section className="booth">
             <div className="booth-head">
-              <p className="eyebrow">{job?.title || "这一桌"}</p>
+              <p className="eyebrow">{shownTitle || "这一桌"}</p>
               <p className="count">
                 {activeDuration
                   ? fmt(activeDuration)
