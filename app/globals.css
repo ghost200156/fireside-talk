@@ -281,7 +281,56 @@ h1 {
 .url-row input:focus { border-bottom-color: var(--ink); }
 .url-row input:focus:not(:focus-visible) { outline: none; }
 
+.mast-tools { display: flex; gap: 16px; align-items: center; justify-content: flex-end; }
 .settings-open { align-self: end; justify-self: end; }
+
+html[data-theme="day"] {
+  color-scheme: light;
+  --night: #efe4d2;
+  --hair: rgba(28, 22, 18, 0.14);
+}
+
+html[data-theme="day"] body {
+  color: var(--ink);
+  background:
+    radial-gradient(920px 520px at 86% -8%, rgba(228, 161, 90, 0.34), transparent 62%),
+    radial-gradient(640px 420px at -6% 108%, rgba(196, 69, 46, 0.1), transparent 58%),
+    var(--night);
+}
+
+html[data-theme="day"] .lede { color: #4e4036; }
+
+.listen-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: center;
+  margin: 4px 0 8px;
+}
+
+.listen-tools .note { flex-basis: 100%; margin: 0; }
+
+.room {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.room input[type="checkbox"] { accent-color: var(--cinnabar); }
+.room input[type="range"] { width: 92px; accent-color: var(--amber); }
+
+.keys { list-style: none; padding: 0; margin: 12px 0; }
+.keys li { margin: 8px 0; }
+.keys kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  font-family: var(--sans);
+  font-size: 13px;
+}
 
 .settings-scrim {
   position: fixed;
@@ -385,6 +434,7 @@ h1 {
 .seal.busy { cursor: progress; animation: stamp 2.4s ease-in-out infinite; }
 
 .booth {
+  color: #f3efe4;
   background:
     linear-gradient(180deg, rgba(255, 214, 170, 0.05), transparent 120px),
     rgba(22, 17, 14, 0.78);

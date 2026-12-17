@@ -145,6 +145,12 @@ export default function Studio() {
   const [drag, setDrag] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [copied, setCopied] = useState("");
+  const [eta, setEta] = useState("");
+  const [roomOn, setRoomOn] = useState(false);
+  const [roomLevel, setRoomLevel] = useState(0.4);
+  const [theme, setTheme] = useState<"night" | "day">("night");
   const [probe, setProbe] = useState("");
   const [engine, setEngine] = useState<EngineConfig>(emptyEngine());
   const [choices, setChoices] = useState<Choice[]>(defaultChoices);
@@ -165,12 +171,16 @@ export default function Studio() {
   const [turnIndex, setTurnIndex] = useState(-1);
   const [playing, setPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const episodeIdRef = useRef("");
+  const etaSamples = useRef<{ at: number; progress: number }[]>([]);
+  const roomAudio = useRef<{ context: AudioContext; gain: GainNode } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const meterRef = useRef<HTMLElement | null>(null);
   const progressRef = useRef(0);
   const timeRef = useRef(0);
   const count = article.trim().length;
   const running = job?.status === "queued" || job?.status === "running";
+  episodeIdRef.current = (browsing && library?.id) || job?.id || "";
   const draft = job?.status === "draft" && !browsing;
   const cast = resolveCast(speakers, choices);
   const activeTurns = browsing && library ? library.turns : (job?.turns ?? []);
@@ -321,8 +331,19 @@ export default function Studio() {
       context.fillStyle = "#f4efe4";
       context.fillRect(progress * width, height * 0.12, Math.max(1.5, window.devicePixelRatio), height * 0.76);
     };
+    const remember = (time: number) => {
+      const id = episodeIdRef.current;
+      if (!id || time < 1) return;
+      window.localStorage.setItem(`lubian-time:${id}`, time.toFixed(1));
+    };
+    const restore = () => {
+      const id = episodeIdRef.current;
+      const saved = Number(id ? window.localStorage.getItem(`lubian-time:${id}`) : 0);
+      if (saved > 2 && Number.isFinite(audio.duration) && saved < audio.duration - 2) audio.currentTime = saved;
+    };
     const publish = () => {
       const time = audio.currentTime || 0;
+      if (Math.floor(time) !== Math.floor(timeRef.current)) remember(time);
       timeRef.current = time;
       draw(time);
       const next = turnAt(turnsRef.current, time);
@@ -345,12 +366,15 @@ export default function Studio() {
     audio.addEventListener("play", onPlay);
     audio.addEventListener("pause", onStop);
     audio.addEventListener("ended", onStop);
+    audio.addEventListener("loadedmetadata", restore);
+    if (audio.readyState >= 1) restore();
     publish();
     return () => {
       window.cancelAnimationFrame(frame);
       audio.removeEventListener("play", onPlay);
       audio.removeEventListener("pause", onStop);
       audio.removeEventListener("ended", onStop);
+      audio.removeEventListener("loadedmetadata", restore);
     };
   }, [audioSrc]);
 
@@ -391,6 +415,77 @@ export default function Studio() {
     document.title = job?.title ? `${job.title} · 炉边` : "炉边 — 把文章谈成一集播客";
   }, [job?.title]);
 
+  useEffect(() => {
+    const savedTheme = window.localStorage.getItem("lubian-theme") === "day" ? "day" : "night";
+    setTheme(savedTheme);
+    document.documentElement.dataset.theme = savedTheme;
+    if (window.localStorage.getItem("lubian-room") === "1") setRoomOn(true);
+    const level = Number(window.localStorage.getItem("lubian-room-level"));
+    if (level > 0 && level <= 1) setRoomLevel(level);
+  }, []);
+
+  useEffect(() => {
+    if (!running || !job) {
+      etaSamples.current = [];
+      setEta("");
+      return;
+    }
+    const now = Date.now();
+    const samples = etaSamples.current;
+    const last = samples[samples.length - 1];
+    if (!last || job.progress - last.progress >= 0.01 || now - last.at > 12000) {
+      samples.push({ at: now, progress: job.progress });
+      if (samples.length > 8) samples.shift();
+    }
+    const first = samples[0];
+    const latest = samples[samples.length - 1];
+    const span = latest.at - first.at;
+    const gained = latest.progress - first.progress;
+    if (samples.length < 2 || span < 5000 || gained < 0.02 || latest.progress >= 0.98) {
+      setEta("");
+      return;
+    }
+    const remain = ((1 - latest.progress) / gained) * span;
+    const minutesLeft = Math.max(1, Math.round(remain / 60000));
+    setEta(minutesLeft >= 90 ? "大约还要一个多小时" : `大约还要 ${minutesLeft} 分钟`);
+  }, [running, job?.id, job?.progress]);
+
+  useEffect(() => {
+    const current = roomAudio.current;
+    if (!roomOn) {
+      if (current) current.gain.gain.setTargetAtTime(0, current.context.currentTime, 0.08);
+      return;
+    }
+    const context = current?.context ?? new AudioContext();
+    void context.resume();
+    let gain = current?.gain;
+    if (!gain) {
+      const length = context.sampleRate * 2;
+      const buffer = context.createBuffer(1, length, context.sampleRate);
+      const data = buffer.getChannelData(0);
+      let brown = 0;
+      for (let index = 0; index < length; index += 1) {
+        const white = Math.random() * 2 - 1;
+        brown = (brown + 0.02 * white) / 1.02;
+        data[index] = brown * 3.2;
+      }
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      const filter = context.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 320;
+      gain = context.createGain();
+      gain.gain.value = 0;
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(context.destination);
+      source.start();
+      roomAudio.current = { context, gain };
+    }
+    gain.gain.setTargetAtTime(Math.max(0, Math.min(1, roomLevel)) * 0.045, context.currentTime, 0.08);
+  }, [roomOn, roomLevel]);
+
   const draftKey = job?.status === "draft" ? job.turns.map((turn) => `${turn.speaker}:${turn.text}`).join("\u0001") : "";
   useEffect(() => {
     if (job?.status === "draft") setDraftLines(job.turns.map((turn) => ({ speaker: turn.speaker, text: turn.text })));
@@ -402,11 +497,21 @@ export default function Studio() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setHelpOpen(false);
+        setSettingsOpen(false);
+        return;
+      }
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest("input, textarea, select, button, a, .script li")) return;
       if (target?.getAttribute("role") === "slider") return;
       const audio = audioRef.current;
       if (!audio || !audioSrc) return;
+      if (event.key === "?" || event.key === "？") {
+        event.preventDefault();
+        setHelpOpen(true);
+        return;
+      }
       if (event.key === " " || event.key === "k" || event.key === "K") {
         event.preventDefault();
         if (audio.paused) void audio.play();
@@ -797,6 +902,29 @@ export default function Studio() {
     seek(Math.min(1, Math.max(0, (timeRef.current + seconds) / activeDuration)));
   }
 
+  function chooseTheme(next: "night" | "day") {
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    window.localStorage.setItem("lubian-theme", next);
+  }
+
+  function copyEpisodeLink() {
+    const id = episodeIdRef.current;
+    if (!id) {
+      setCopied("先开谈，这一集才有链接。");
+      return;
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set("job", id);
+    const text = url.toString();
+    const done = () => setCopied("链接已复制。这台服务还在，或这台浏览器还留着这一集，才能打开。");
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text).then(done).catch(() => setCopied(text));
+      return;
+    }
+    setCopied(text);
+  }
+
   const problem = count > 12000 ? `超过 12000 字了，现在是 ${count} 字。` : count > 0 && count < 40 ? "再多写一点，他们才坐得下来。" : "";
   const emptyDesk = !count && !localError && !hint && !running && !draft && !browsing;
   const voice = job?.engineVoice || voiceLabel(job?.language || "zh", engine.voice.provider);
@@ -814,9 +942,17 @@ export default function Studio() {
             <h1>炉边</h1>
           </div>
           <p className="lede">他们不念稿。会接话，会追问，也会不同意。你听到的是围着这篇文章坐下来的一场对谈。</p>
-          <button type="button" className="texty settings-open" onClick={() => setSettingsOpen(true)}>
-            模型
-          </button>
+          <div className="mast-tools">
+            <button type="button" className="texty" onClick={() => chooseTheme(theme === "day" ? "night" : "day")}>
+              {theme === "day" ? "夜里" : "白天"}
+            </button>
+            <button type="button" className="texty" onClick={() => setHelpOpen(true)}>
+              快捷键
+            </button>
+            <button type="button" className="texty settings-open" onClick={() => setSettingsOpen(true)}>
+              模型
+            </button>
+          </div>
         </header>
         <main className="stage">
           <section
@@ -1120,6 +1256,7 @@ export default function Studio() {
                 </ol>
                 <p className="detail" role="status">
                   {job?.detail}
+                  {eta ? ` ${eta}。这是按刚才的进度估的，后半段会变。` : ""}
                 </p>
                 {job?.note ? <p className="note">{job.note}</p> : null}
                 {shownWarning ? <p className="warning" role="status">{shownWarning}</p> : null}
@@ -1218,6 +1355,40 @@ export default function Studio() {
                   </div>
                 </div>
                 <audio ref={audioRef} src={audioSrc} preload="auto" />
+              </div>
+            ) : null}
+            {job || library ? (
+              <div className="listen-tools">
+                <button type="button" className="texty" onClick={copyEpisodeLink}>
+                  复制链接
+                </button>
+                <label className="room">
+                  <input
+                    type="checkbox"
+                    checked={roomOn}
+                    onChange={(event) => {
+                      const next = event.target.checked;
+                      setRoomOn(next);
+                      window.localStorage.setItem("lubian-room", next ? "1" : "0");
+                    }}
+                  />
+                  炉火
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={roomLevel}
+                    aria-label="炉火音量"
+                    disabled={!roomOn}
+                    onChange={(event) => {
+                      const next = Number(event.target.value);
+                      setRoomLevel(next);
+                      window.localStorage.setItem("lubian-room-level", String(next));
+                    }}
+                  />
+                </label>
+                {copied ? <p className="note">{copied}</p> : null}
               </div>
             ) : null}
             {chapterList.length > 1 ? (
@@ -1399,6 +1570,26 @@ export default function Studio() {
           <span>若你自己填了兼容接口，费用由那个服务收取</span>
         </footer>
       </div>
+      {helpOpen ? (
+        <div className="settings-scrim" onClick={() => setHelpOpen(false)}>
+          <div className="settings help" role="dialog" aria-modal="true" aria-label="快捷键" onClick={(event) => event.stopPropagation()}>
+            <div className="settings-head">
+              <h2>快捷键</h2>
+              <button type="button" className="texty" onClick={() => setHelpOpen(false)}>
+                关上
+              </button>
+            </div>
+            <ul className="keys">
+              <li><kbd>空格</kbd><kbd>K</kbd> 播放或暂停</li>
+              <li><kbd>←</kbd><kbd>→</kbd> 后退或前进 15 秒</li>
+              <li><kbd>Home</kbd><kbd>End</kbd> 进度条的开头和结尾</li>
+              <li>焦点在某一句上时，<kbd>回车</kbd>跳到那一句</li>
+              <li><kbd>?</kbd> 打开这个说明，<kbd>Esc</kbd> 关上</li>
+            </ul>
+            <p className="field-note">焦点在输入框里时，这些键仍用来打字。播放位置会记在这台浏览器里，下次打开同一集接着听。</p>
+          </div>
+        </div>
+      ) : null}
       {settingsOpen ? (
         <div className="settings-scrim" onClick={() => setSettingsOpen(false)}>
           <aside

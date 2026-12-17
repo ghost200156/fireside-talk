@@ -24,6 +24,13 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="zh-CN" className={`${serif.variable} ${sans.variable}`}>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: "try{if(localStorage.getItem('lubian-theme')==='day')document.documentElement.dataset.theme='day'}catch(e){}",
+          }}
+        />
+      </head>
       <body>{children}</body>
     </html>
   );
