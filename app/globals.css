@@ -1241,6 +1241,9 @@ button.download:focus-visible { outline: 2px solid var(--paper); outline-offset:
   padding-bottom: 2px;
 }
 
+/* Status text that changes meaning fades in from just below, never pops. */
+.swap { display: inline-block; animation: settle var(--dur-3) var(--ease-out) both; }
+
 @keyframes settle {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }

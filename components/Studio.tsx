@@ -1158,7 +1158,9 @@ export default function Studio() {
               </button>
             </form>
             <p className={localError ? "hint bad" : "hint"} role={localError ? "alert" : "status"} aria-live={localError ? "assertive" : "polite"}>
-              {localError || hint || (emptyDesk ? <>先贴一篇文章，或取一个链接。<br />四十个字以上才能开谈。</> : "")}
+              <span className="swap" key={localError || hint || (emptyDesk ? "empty" : "none")}>
+                {localError || hint || (emptyDesk ? <>先贴一篇文章，或取一个链接。<br />四十个字以上才能开谈。</> : "")}
+              </span>
             </p>
             {emptyDesk ? (
               <ul className="primers" aria-label="没有文章时，可以先试一篇">
@@ -1456,11 +1458,18 @@ export default function Studio() {
                   ))}
                 </ol>
                 <p className="detail" role="status">
-                  {job?.detail}
-                  {eta ? ` ${eta}。这是按刚才的进度估的，后半段会变。` : ""}
+                  {/* A new stage fades in; the running word count inside a stage just updates in place. */}
+                  <span className="swap" key={`${job?.status}-${job?.stage}`}>
+                    {job?.detail}
+                    {eta ? ` ${eta}。这是按刚才的进度估的，后半段会变。` : ""}
+                  </span>
                 </p>
                 {job?.note ? <p className="note">{job.note}</p> : null}
-                {shownWarning ? <p className="warning" role="status">{shownWarning}</p> : null}
+                {shownWarning ? (
+                  <p className="warning" role="status">
+                    <span className="swap" key={shownWarning}>{shownWarning}</span>
+                  </p>
+                ) : null}
                 {draft ? (
                   <p className={draftShort || draftLong ? "warning" : "note"}>
                     按字数大约 {fmt(draftEstimate)}，目标 {job?.minutes} 分钟。出声后会改成真实时长。
