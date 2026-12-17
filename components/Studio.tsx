@@ -8,12 +8,13 @@ import { CAST, CAST_PRESETS, DEFAULT_VOICE, SCRIPT_ENGINE, SCRIPT_LABEL, VOICE_H
 import { PLANS, shortRatio } from "@/lib/plan";
 import { estimateSpeechSeconds } from "@/lib/speech";
 import { SAMPLES } from "@/lib/samples";
-import { SHELF_LIMIT, forgetEpisode, listEpisodes, loadAudio, saveEpisode, type ShelfMeta } from "@/lib/shelf";
+import { forgetEpisode, listEpisodes, loadAudio, saveEpisode, type ShelfMeta } from "@/lib/shelf";
 import type { EngineConfig, JobView, Minutes, SeatCount, SpeakerId, ViewTurn } from "@/lib/types";
 
 // Opened only on request, so their code stays out of the first load.
 const HelpDialog = dynamic(() => import("@/components/HelpDialog"), { ssr: false });
 const SettingsPanel = dynamic(() => import("@/components/SettingsPanel"), { ssr: false });
+const Shelf = dynamic(() => import("@/components/Shelf"), { ssr: false });
 
 const STAGES = ["准备", "对谈", "改稿", "出声", "完成"];
 const SEATS: SeatCount[] = [2, 3, 4, 5, 6];
@@ -62,24 +63,6 @@ function defaultChoices(): Choice[] {
 
 function motionOK() {
   return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-/** A tiny drawing of an episode's loudness, so saved episodes are told apart at a glance. */
-function Wavelet({ peaks }: { peaks: number[] }) {
-  const bars = 28;
-  if (!peaks?.length) return null;
-  const step = peaks.length / bars;
-  const heights = Array.from({ length: bars }, (_, index) => {
-    const slice = peaks.slice(Math.floor(index * step), Math.max(Math.floor(index * step) + 1, Math.floor((index + 1) * step)));
-    return Math.max(0.12, Math.min(1, Math.max(...slice)));
-  });
-  return (
-    <svg className="wavelet" viewBox={`0 0 ${bars * 4} 16`} preserveAspectRatio="none" aria-hidden="true">
-      {heights.map((height, index) => (
-        <rect key={index} x={index * 4} y={(16 - height * 16) / 2} width="2.2" height={height * 16} rx="1" />
-      ))}
-    </svg>
-  );
 }
 
 function fmt(seconds: number) {
@@ -1784,50 +1767,14 @@ export default function Studio() {
               </div>
             )}
             {shelf.length ? (
-              <div className="shelf">
-                <p className="choice-label">最近听过</p>
-                {shelf.length >= 3 ? (
-                  <label className="shelf-search">
-                    <span className="sr-only">在听过的几集里找</span>
-                    <input
-                      type="search"
-                      value={shelfQuery}
-                      placeholder="找一句话，或一集的名字"
-                      onChange={(event) => setShelfQuery(event.target.value)}
-                    />
-                  </label>
-                ) : null}
-                {shelfNeedle ? (
-                  <p className="sr-only" role="status">
-                    找到 {shelfMatches.length} 集
-                  </p>
-                ) : null}
-                <div className="tickets">
-                  {shelfMatches.map(({ item, hit }) => (
-                    <div key={item.id} className={browsing && library?.id === item.id ? "ticket on" : "ticket"}>
-                      <button type="button" onClick={() => void openSaved(item.id, hit?.start)}>
-                        <Wavelet peaks={item.peaks} />
-                        <strong>{item.title || "未名"}</strong>
-                        <small>
-                          {fmt(item.duration)} · {item.minutes} 分钟的目标{item.language === "en" ? " · 英文" : ""}
-                        </small>
-                        {hit ? (
-                          <small className="hit">
-                            {hit.name}：{hit.before}
-                            <mark>{hit.match}</mark>
-                            {hit.after}
-                          </small>
-                        ) : null}
-                      </button>
-                      <button type="button" className="texty" aria-label={`把「${item.title || "未名"}」移出`} onClick={() => void forgetSaved(item.id)}>
-                        移出
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                {shelfQuery.trim() && !shelfMatches.length ? <p className="field-note">没有哪一集说过「{shelfQuery.trim()}」。</p> : null}
-                <p className="field-note">最近的 {SHELF_LIMIT} 集存在这台浏览器里，刷新还在。炉边不把它们放到服务器上。</p>
-              </div>
+              <Shelf
+                shelf={shelf}
+                query={shelfQuery}
+                currentId={(browsing && library?.id) || ""}
+                onQuery={setShelfQuery}
+                onOpen={(id, start) => void openSaved(id, start)}
+                onForget={(id) => void forgetSaved(id)}
+              />
             ) : null}
             <p className="colophon">
               {scriptLabel}
