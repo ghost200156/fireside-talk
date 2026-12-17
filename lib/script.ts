@@ -16,6 +16,8 @@ import {
   splitChunks,
   validateTurns,
   warningFor,
+  inventedAnecdotes,
+  inventedWarning,
 } from "./text";
 import type { CastMember, ChapterMark, EngineConfig, Lang, Minutes, ScriptTurn, SeatCount } from "./types";
 
@@ -169,7 +171,7 @@ function systemPrompt(lang: Lang, speakers: SeatCount, plan: DurationPlan, cast?
       usesChapters(plan.minutes) ? "" : `全场说出口的字加起来不要超过约 ${speechBudget(plan.minutes * 60, plan.maxTurns, "zh")} 字，宁可多几句短接话，也不要长句。`,
       lineRule(lang, plan),
       "至少两次追问，至少一次温和反对，至少两次很短的接话。不要每句都是问句，至少四句是判断。",
-      "问句最多占三分之一，不要一问一答。不要连着两句用同一个词开头，「所以」「对」「没错」全场各最多用两次。回答先说文章里写到的一个具体细节，再说看法。文章里没有的地名、人名、数字一律不许编。可以打断：有人话说到一半被接过去，用破折号收尾。",
+      "问句最多占三分之一，不要一问一答。不要连着两句用同一个词开头，「所以」「对」「没错」全场各最多用两次。回答先说文章里写到的一个具体细节，再说看法。文章里没有的地名、人名、数字一律不许编。说话人也不要编自己的经历：不要说「我上周」「我那天」「我读了三遍」「我朋友问我」这类文章里没写的亲身经历、时间、次数或动作；想举例，就用文章里写到的事，或者用「比如」「假如」说一个假设。可以打断：有人话说到一半被接过去，用破折号收尾。",
       "必须争文章里的一个具体例子，也必须有人把文章里已有的反对意见说出来。",
       "整段最多一句 barge 为 true，而且那一句不超过 12 个字。其余 barge 为 false。",
       "不要说欢迎收听，不要自我介绍，不要首先其次最后，不要复述原文原句。",
@@ -190,7 +192,7 @@ function systemPrompt(lang: Lang, speakers: SeatCount, plan: DurationPlan, cast?
     usesChapters(plan.minutes) ? "" : `Keep the whole script under about ${speechBudget(plan.minutes * 60, plan.maxTurns, "en")} spoken words; prefer quick exchanges to long lines.`,
     lineRule(lang, plan),
     "Include at least two follow-up questions, one gentle disagreement, and two very short reactions. Do not make every line a question.",
-    "At most a third of the lines are questions; this is not a Q&A. Never start two lines in a row with the same word, and use So, Exactly, or Right at most twice each. An answer names a concrete detail that is actually in the article before giving a view. Never invent place names, people, or numbers that the article does not mention. Mix rhythms: a few three-word reactions (\"Hold on.\", \"Fair.\", \"Not quite.\"), some full sentences, and one line that gets cut off with an em dash.",
+    "At most a third of the lines are questions; this is not a Q&A. Never start two lines in a row with the same word, and use So, Exactly, or Right at most twice each. An answer names a concrete detail that is actually in the article before giving a view. Never invent place names, people, or numbers that the article does not mention. Speakers must not invent their own experiences either: no \"last week I\", \"I read it three times\", \"my friend asked me\" unless the article tells it. For an example, use what the article says, or a hypothetical with \"say\" or \"suppose\". Mix rhythms: a few three-word reactions (\"Hold on.\", \"Fair.\", \"Not quite.\"), some full sentences, and one line that gets cut off with an em dash.",
     "Argue one concrete detail from the article, and have someone say the objection that is already in it.",
     "At most one line has barge true, and that line is under 8 words. Every other barge is false.",
     "No welcome, no introductions, no firstly-secondly-finally, no quoting the source sentence verbatim.",
@@ -402,7 +404,7 @@ async function produce(options: {
   return {
     title: script.title,
     turns: script.turns,
-    warning: warningFor(problem),
+    warning: [warningFor(problem), inventedWarning(inventedAnecdotes(script.turns, options.article, options.language))].filter(Boolean).join(" "),
     note,
     language: options.language,
     chapters: [] as ChapterMark[],

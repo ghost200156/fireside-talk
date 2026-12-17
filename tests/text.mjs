@@ -1,4 +1,4 @@
-import { tidyLine, splitReactions, varyOpeners, validateTurns } from "../lib/text.ts";
+import { tidyLine, splitReactions, varyOpeners, validateTurns, inventedAnecdotes } from "../lib/text.ts";
 function check(c, m) { if (!c) throw new Error(m); }
 const t = (speaker, text) => ({ speaker, text, pause: "beat", barge: false });
 const en = [t("lin","So the map is about silence?"), t("zhou","Not silence. Places you do not have to buy anything."), t("lin","So a schoolyard open after dark counts too?"), t("zhou","Exactly. That is where the map lives, no sales at all."), t("lin","So a river path that turns into a cafe is off it?"), t("zhou","Exactly. The shift to commerce cuts it off for good.")];
@@ -27,3 +27,10 @@ check(validateTurns(qa, 2, "en", "interview") !== "pingpong", "an interview may 
 check(tidyLine("No—because the mind *starts* a sentence, **really**.") === "No—because the mind starts a sentence, really.", "markdown emphasis is dropped");
 check(tidyLine("2 * 3 = 6") === "2 * 3 = 6", "a lone asterisk stays");
 console.log("text checks ok");
+
+const paper = "台灯把桌子切成一块很小的亮，PDF 翻到第三页。我自己试过把一段读给朋友听。读到「用户因此更满意」的时候，她只问了一句：满意的人，是不是本来就会留下的那些人？";
+const flagged = inventedAnecdotes([{ text: "但政策类文章，我读了三遍才懂。" }, { text: "我那天读完，问了三个问题。" }, { text: "我试过读给朋友听，她问：退出的算不算？" }, { text: "对，我翻到第三页就卡住了。" }], paper);
+check(flagged.length === 2 && flagged[0].includes("三遍") && flagged[1].includes("三个问题"), "invented first-person counts are flagged, retold article moments are not: " + JSON.stringify(flagged));
+const meet = "我旁边的人低声说，这个方案上周就被否过。没有人接。";
+check(inventedAnecdotes([{ text: "我上周在会上，说要等大家点头才走。" }], meet).length === 1, "an invented deed after a known time word is flagged");
+check(inventedAnecdotes([{ text: "上周的方案，被否了。" }], meet).length === 0, "a line without a personal claim is not flagged");

@@ -316,3 +316,68 @@ export function ending(text: string, amount: number): string {
   if (trimmed.length <= amount) return trimmed;
   return trimmed.slice(-amount).trim();
 }
+
+/**
+ * First-person anecdotes whose specifics are not in the source. A speaker saying "我读了三遍" or
+ * "我上周在会上说……" adds an experience, time or number the article never mentions.
+ * A line is suspect when it tells a personal experience (我/我们 + a time word, or 我 + an action like 读了/试过)
+ * or carries a counted number, and at least one of those specifics cannot be found in the article.
+ */
+export function inventedAnecdotes(turns: { text: string }[], article: string, lang: Lang = "zh"): string[] {
+  const source = article.replace(/\s+/g, "");
+  const found: string[] = [];
+  if (lang === "en") {
+    const time = /\b(last (week|night|month|year|summer|winter)|yesterday|the other day|this morning|once)\b/i;
+    const action = /\bI (read|tried|went|saw|watched|wrote|spent|counted|asked|told|sat|walked)\b/i;
+    const number = /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twice|thrice)\s+(times|days|weeks|months|years|hours|pages|people|friends)\b/gi;
+    for (const turn of turns) {
+      const text = turn.text;
+      const mine = /\b(I|my|we|our)\b/i.test(text);
+      if (!mine) continue;
+      const personal = time.test(text) || action.test(text);
+      const counts = [...text.matchAll(number)].map((m) => m[0]);
+      if (!personal && !counts.length) continue;
+      const hit = text.match(time);
+      const specifics = [...(hit ? [hit[0]] : []), ...counts];
+      if (specifics.some((item) => !article.toLowerCase().includes(item.toLowerCase()))) found.push(turn.text);
+    }
+    return found;
+  }
+  const time = /(上周|上星期|上个星期|昨天|前天|那天|上次|前几天|去年|前年|上个月|有一次|有一回|曾经|今早|今天早上)/g;
+  const action = /(我|我们)(自己)?(也|就|还|曾|曾经)?(读|看|听|翻|写|试|遇|碰|经历|花|数|问|查|念)(了|过)/;
+  const number = /[0-9０-９一二三四五六七八九十两]+(遍|次|回|页|天|周|个月|年|分钟|小时|个问题|个人|位)/g;
+  for (const turn of turns) {
+    const text = turn.text.replace(/\s+/g, "");
+    const times = [...text.matchAll(time)].map((m) => m[0]);
+    const personal = /(我|我们|咱)/.test(text) && (times.length > 0 || action.test(text));
+    const counts = [...text.matchAll(number)].map((m) => m[0]);
+    const firstPersonCount = counts.length > 0 && /(我|我们)/.test(text);
+    if (!personal && !firstPersonCount) continue;
+    const specifics = [...times, ...counts];
+    if (specifics.some((item) => !source.includes(item))) {
+      found.push(turn.text);
+      continue;
+    }
+    // The time word may be in the article while the deed is not ("我上周在会上，说要等大家点头才走").
+    // Then look at how much of the line's wording the article shares.
+    if (personal && sourceCoverage(text, source) < 0.15) found.push(turn.text);
+  }
+  return found;
+}
+
+function sourceCoverage(text: string, source: string): number {
+  const bare = text.replace(/[\s，。？！：；、“”「」‘’—…,.:;?!"'()-]/g, "");
+  let hit = 0;
+  let total = 0;
+  for (let i = 0; i + 2 <= bare.length; i += 1) {
+    total += 1;
+    if (source.includes(bare.slice(i, i + 2))) hit += 1;
+  }
+  return total ? hit / total : 1;
+}
+
+export function inventedWarning(lines: string[]): string {
+  if (!lines.length) return "";
+  const shown = lines.slice(0, 2).map((line) => "「" + (line.length > 22 ? line.slice(0, 22) + "…" : line) + "」").join("");
+  return "有 " + lines.length + " 句像是说话人自己编的经历或数字，文章里没有：" + shown + "可以在改稿时改掉，或重写整场。";
+}
