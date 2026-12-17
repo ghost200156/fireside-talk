@@ -319,19 +319,34 @@ export default function Studio() {
     return () => window.clearInterval(timer);
   }, [job?.id, job?.status]);
 
+  // The progress bar glides toward each new value on its own clock, and stops asking for frames once it arrives,
+  // so an idle page does no style work at all.
+  const meterShown = useRef(0);
+  const meterFrame = useRef(0);
   useEffect(() => {
-    let frame = 0;
-    let shown = 0;
-    const tick = () => {
-      const target = progressRef.current;
-      shown = motionOK() ? shown + (target - shown) * 0.08 : target;
-      if (Math.abs(target - shown) < 0.003) shown = target;
-      meterRef.current?.style.setProperty("--p", shown.toFixed(4));
-      frame = window.requestAnimationFrame(tick);
+    const target = job?.progress ?? 0;
+    const paint = (value: number) => meterRef.current?.style.setProperty("--p", value.toFixed(4));
+    if (!motionOK() || target < meterShown.current - 0.2) {
+      meterShown.current = target;
+      paint(target);
+      return;
+    }
+    let last = 0;
+    const tick = (now: number) => {
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
+      last = now;
+      const goal = progressRef.current;
+      meterShown.current += (goal - meterShown.current) * (1 - Math.exp(-dt / 0.38));
+      if (Math.abs(goal - meterShown.current) < 0.0015) meterShown.current = goal;
+      paint(meterShown.current);
+      meterFrame.current = meterShown.current === goal ? 0 : window.requestAnimationFrame(tick);
     };
-    frame = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
+    if (!meterFrame.current) meterFrame.current = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(meterFrame.current);
+      meterFrame.current = 0;
+    };
+  }, [job?.progress]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -1398,7 +1413,12 @@ export default function Studio() {
             {running || draft || job?.status === "done" || job?.status === "error" || (browsing && library?.warning) ? (
               <>
                 <div className={running ? "meter working" : "meter"} aria-hidden="true">
-                  <span ref={meterRef} style={{ ["--p" as string]: job?.progress ?? 0 }} />
+                  <span
+                    ref={(element) => {
+                      meterRef.current = element;
+                      element?.style.setProperty("--p", meterShown.current.toFixed(4));
+                    }}
+                  />
                 </div>
                 <ol className="stages">
                   {STAGES.map((stage, index) => (
