@@ -6,7 +6,7 @@ import path from "node:path";
 import { member, scriptLabel, voiceLabel, voiceNote } from "./cast";
 import { chapterTicks } from "./chapters";
 import { ggufPath, prepareModels } from "./models";
-import { shortfall } from "./plan";
+import { overrun, shortfall } from "./plan";
 import { rewriteLine, writeScript } from "./script";
 import { cleanArticle, detectLanguage } from "./text";
 import { releaseVoices, synthesizeDialogue, writeEpisode } from "./tts";
@@ -453,7 +453,7 @@ async function speak(job: Job) {
     });
     const info = await stat(episode.file);
     if (info.size < 1000) throw new Error("音频文件是空的。");
-    const lengthNote = shortfall(spoken.duration, job.minutes);
+    const lengthNote = shortfall(spoken.duration, job.minutes) || overrun(spoken.duration, job.minutes);
     patch(job, {
       status: "done",
       stage: "完成",

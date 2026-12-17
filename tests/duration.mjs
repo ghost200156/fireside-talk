@@ -1,5 +1,5 @@
 import { previewVoice } from "../lib/cast.ts";
-import { chapterBudget, chapterPlan, keepWriting, parseMinutes, planFor, shortfall, usesChapters } from "../lib/plan.ts";
+import { chapterBudget, chapterPlan, keepWriting, parseMinutes, planFor, shortfall, usesChapters, overrun } from "../lib/plan.ts";
 import { deliveryPace, estimateSpeechSeconds } from "../lib/speech.ts";
 import { articleTitle, normalizeTurns, readTitle, sameOpening, tidyLine, titleFromArticle, windowExcerpt } from "../lib/text.ts";
 
@@ -103,3 +103,9 @@ check(!sameOpening("不是。", "不是这个意思。"), "a short reaction is n
 check(!sameOpening("我听着有点沉。", "可是名单还在。"), "different openings both stay");
 
 console.log("duration checks ok");
+
+check(overrun(88.4, 1).includes("1 分 28 秒"), "a one-minute episode that ran 88 s is called long");
+check(overrun(71.5, 1) === "", "71 s is within a one-minute episode");
+check(overrun(200, 3) === "", "3 minutes allows some slack");
+check(overrun(1200, 15) === "", "long episodes are not checked");
+console.log("overrun checks ok");

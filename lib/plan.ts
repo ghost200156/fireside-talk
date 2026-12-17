@@ -92,6 +92,15 @@ export function shortfall(actualSeconds: number, minutes: Minutes): string {
   return `这一集实际大约 ${shown}，没有达到 ${minutes} 分钟。炉边没有用静音把时长凑满。`;
 }
 
+/** A short episode that ran well past its target. Long episodes are written in stretches and are not checked here. */
+export function overrun(actualSeconds: number, minutes: Minutes): string {
+  const target = minutes * 60;
+  if (usesChapters(minutes) || !Number.isFinite(actualSeconds) || actualSeconds <= target * 1.35 + 5) return "";
+  const whole = Math.round(actualSeconds);
+  const shown = whole >= 60 ? `${Math.floor(whole / 60)} 分 ${String(whole % 60).padStart(2, "0")} 秒` : `${whole} 秒`;
+  return `这一集实际大约 ${shown}，比目标 ${minutes} 分钟长了不少。可以在改稿时删掉几句，再出一次声。`;
+}
+
 export function parseSeats(value: unknown): SeatCount | null {
   const n = Number(value);
   if (n === 2 || n === 3 || n === 4 || n === 5 || n === 6) return n;
