@@ -62,7 +62,7 @@ check(!windowExcerpt(source, 0, 3, 50).includes("丙"), "the opening stretch doe
 check(tidyLine("还是只是物业觉得热闹？” }, {") === "还是只是物业觉得热闹？", "json debris is cut off a spoken line");
 check(tidyLine("说‘提升’。") === "说‘提升’。", "a normal line stays");
 check(!tidyLine("线 { 站着 }").includes("{"), "braces are not spoken");
-const kept = normalizeTurns({ turns: [{ speaker: "lin", text: "真选了什么？" }, { speaker: "zhou", text: true }, { speaker: "zhou", text: "true" }] }, 2);
+const kept = normalizeTurns({ turns: [{ speaker: "lin", text: "真选了什么？" }, { speaker: "zhou", text: true }, { speaker: "zhou", text: "true" }, { speaker: "lin", text: "true。" }, { speaker: "zhou", text: "True." }] }, 2);
 check(kept.length === 1 && kept[0].text.includes("真选了什么"), "a boolean or the word true is not a spoken line");
 const overlap = normalizeTurns(
   {

@@ -194,7 +194,8 @@ export function normalizeTurns(raw: unknown, speakers: SeatCount, cap = 40): Scr
       .replace(/\s+/g, " ")
       .trim();
     if (!text || text.length < 1) continue;
-    if (/^(true|false|null|undefined)$/i.test(text)) continue;
+    // The model sometimes ends the script with a stray JSON literal, with or without a full stop.
+    if (/^(true|false|null|undefined)[.!！。]?$/i.test(text)) continue;
     if (/^(大家好|欢迎收听|欢迎来到|hello everyone|welcome to the show|welcome back)[.!！。]?$/i.test(text)) {
       continue;
     }
