@@ -1618,7 +1618,7 @@ export default function Studio() {
             ) : null}
             {listTurns.length ? (
               <ol
-                className={draft ? "script editing" : "script"}
+                className={draft ? "script editing" : running ? "script growing" : "script"}
                 lang={(browsing && library ? library.language : job?.language) === "en" ? "en" : "zh-CN"}
                 onScroll={() => {
                   if (programmaticScroll.current || draft) return;
@@ -1706,7 +1706,7 @@ export default function Studio() {
                 ))}
               </ol>
             ) : (
-              <div className="idle">
+              <div className={running ? "idle growing" : "idle"}>
                 <p className="idle-kicker">{running ? "还在写" : "空着的位子"}</p>
                 <p>{running ? "稿子还在写。写好了，他们才开口。" : "还没有人开口。把文章放在左边，他们就围着它坐下。"}</p>
                 {running ? null : (

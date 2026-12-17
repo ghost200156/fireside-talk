@@ -591,7 +591,8 @@ html[data-opening] .opening {
 
 .detail {
   margin: 0 0 16px;
-  min-height: 1.5em;
+  /* Two lines held open: the status text grows and shrinks while writing, and must not push the script up and down. */
+  min-height: 3.3em;
   color: #ddd2c3;
 }
 
@@ -808,6 +809,10 @@ html[data-opening] .opening {
   max-height: min(52vh, 520px);
   flex: 1;
 }
+
+/* While lines are still being written, the list already holds its full height, so the buttons below do not step down with every new line. */
+.script.growing, .idle.growing { min-height: min(52vh, 520px); }
+.idle.growing { margin-bottom: 8px; }
 
 .script li {
   display: grid;
