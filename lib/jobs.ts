@@ -326,6 +326,7 @@ export function toView(job: Job): JobView {
     audioExt: job.audioExt,
     engineScript: scriptLabel(job.engine.script.provider, job.engine.script.model),
     engineVoice: job.engineVoice,
+    canHear: job.engine.voice.provider === "kokoro",
     voiceNote: voiceNote(job.engine.voice.provider, job.language),
     note: job.note,
     warning: job.warning,

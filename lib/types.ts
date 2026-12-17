@@ -77,6 +77,8 @@ export type JobView = {
   audioExt: "mp3" | "wav" | null;
   engineScript: string;
   engineVoice: string;
+  /** Whether single draft lines can be heard before voicing (only the built-in Kokoro voices). */
+  canHear?: boolean;
   voiceNote: string;
   note: string;
   warning: string;

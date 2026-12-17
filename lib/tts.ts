@@ -471,9 +471,12 @@ export async function previewLine(options: {
   modelDir: string;
   lang: Lang;
   voice: { sid: number; speed: number };
+  /** A line from the draft, to hear it before the whole episode is voiced. */
+  text?: string;
 }): Promise<Buffer> {
   const { sherpa, tts } = await getTts(options.modelDir, "kokoro", options.lang);
-  const audio = await speak(sherpa, tts, PREVIEW_LINE[options.lang], options.voice, 0.2);
+  const line = options.text ? cleanSpeech(options.text.slice(0, 180), options.lang) : "";
+  const audio = await speak(sherpa, tts, line || PREVIEW_LINE[options.lang], options.voice, 0.2);
   const sampleRate = audio.sampleRate || 24000;
   const samples = trimSilence(Float32Array.from(audio.samples), sampleRate);
   return encodeWav(samples, sampleRate);

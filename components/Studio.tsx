@@ -160,6 +160,7 @@ export default function Studio() {
   const [output, setOutput] = useState<(typeof OUTPUTS)[number]["id"]>("auto");
   const [minuteDraft, setMinuteDraft] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState<SpeakerId | null>(null);
+  const [hearing, setHearing] = useState<number | null>(null);
   const previewAudio = useRef<HTMLAudioElement | null>(null);
   const [drag, setDrag] = useState(false);
   const [fetching, setFetching] = useState(false);
@@ -765,6 +766,44 @@ export default function Studio() {
       setLocalError("这一句没有读出来。");
     } finally {
       setPreviewing(null);
+    }
+  }
+
+  async function hearLine(index: number) {
+    if (!job || hearing !== null) {
+      previewAudio.current?.pause();
+      setHearing(null);
+      return;
+    }
+    const line = editedTurns()[index] ?? null;
+    const raw = (draftLines ?? job.turns)[index];
+    if (!raw || !raw.text.trim()) return;
+    setHearing(index);
+    setLocalError("");
+    try {
+      const response = await fetch("/api/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ job: job.id, speaker: raw.speaker, text: (line?.text ?? raw.text).trim() }),
+      });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        setLocalError(data.error || "这一句没有读出来。");
+        setHearing(null);
+        return;
+      }
+      const url = URL.createObjectURL(await response.blob());
+      previewAudio.current?.pause();
+      const audio = new Audio(url);
+      previewAudio.current = audio;
+      audio.onended = audio.onpause = () => {
+        URL.revokeObjectURL(url);
+        setHearing((current) => (current === index ? null : current));
+      };
+      await audio.play();
+    } catch {
+      setLocalError("这一句没有读出来。");
+      setHearing(null);
     }
   }
 
@@ -1567,6 +1606,17 @@ export default function Studio() {
                           <button type="button" className="texty" disabled={running || Boolean(pending)} onClick={(event) => { event.stopPropagation(); void rewrite(index); }}>
                             重写这句
                           </button>
+                          {job?.canHear ? (
+                            <button
+                              type="button"
+                              className={hearing === index ? "texty hear on" : "texty hear"}
+                              disabled={running || Boolean(pending) || (hearing !== null && hearing !== index)}
+                              aria-pressed={hearing === index}
+                              onClick={(event) => { event.stopPropagation(); void hearLine(index); }}
+                            >
+                              {hearing === index ? "停" : "试听"}
+                            </button>
+                          ) : null}
                           <button type="button" className="texty" disabled={listTurns.length <= 4} onClick={(event) => { event.stopPropagation(); deleteLine(index); }}>
                             删掉
                           </button>
