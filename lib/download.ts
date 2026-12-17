@@ -76,10 +76,18 @@ function open(target: URL, headers: Record<string, string>): Promise<IncomingMes
         fail(new Error(`代理拒绝了连接（HTTP ${res.statusCode}）`));
         return;
       }
-      const req = https.get(target, {
-        headers,
-        createConnection: () => tls.connect({ socket, servername: target.hostname }),
-      } as https.RequestOptions, resolve);
+      // Spell the request out: handing https.get a URL object here made GitHub answer 301 to the same address forever.
+      const req = https.get(
+        {
+          host: target.hostname,
+          port: Number(target.port || 443),
+          path: `${target.pathname}${target.search}`,
+          servername: target.hostname,
+          headers: { ...headers, Host: target.host },
+          createConnection: () => tls.connect({ socket, servername: target.hostname }),
+        } as https.RequestOptions,
+        resolve,
+      );
       req.setTimeout(IDLE_MS, () => req.destroy(new Error("下载超时")));
       req.on("error", fail);
     });
