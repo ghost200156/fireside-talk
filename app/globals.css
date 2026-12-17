@@ -318,6 +318,27 @@ html[data-theme="day"] body {
 
 html[data-theme="day"] .lede { color: #4e4036; }
 
+/* In daylight the booth is a solid dark card on warm paper, not a see-through grey. */
+html[data-theme="day"] .booth {
+  background:
+    linear-gradient(180deg, rgba(255, 214, 170, 0.06), transparent 120px),
+    #211a15;
+  border-color: rgba(28, 22, 18, 0.5);
+  box-shadow: 0 24px 60px rgba(60, 38, 20, 0.22);
+}
+
+/* The theme label is chosen by CSS from the attribute set before paint, so it never flips after load. */
+.when-day { display: none; }
+html[data-theme="day"] .when-day { display: inline; }
+html[data-theme="day"] .when-night { display: none; }
+
+/* Switching theme cross-fades the whole page in one composited step (View Transitions), where the browser has it. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-4);
+  animation-timing-function: var(--ease-in-out);
+}
+
 .listen-tools {
   display: flex;
   flex-wrap: wrap;

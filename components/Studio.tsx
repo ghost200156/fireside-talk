@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { chapterTicks } from "@/lib/chapters";
 import { toShowNotes, toSrt, toVtt } from "@/lib/notes";
 import { CAST, CAST_PRESETS, DEFAULT_VOICE, SCRIPT_ENGINE, SCRIPT_LABEL, VOICE_HONEST, VOICE_PRESETS, emptyEngine, resolveCast, voiceLabel } from "@/lib/cast";
@@ -1029,9 +1030,14 @@ export default function Studio() {
   }
 
   function chooseTheme(next: "night" | "day") {
-    setTheme(next);
-    document.documentElement.dataset.theme = next;
     window.localStorage.setItem("lubian-theme", next);
+    const apply = () => {
+      document.documentElement.dataset.theme = next;
+      flushSync(() => setTheme(next));
+    };
+    const doc = document as Document & { startViewTransition?: (update: () => void) => unknown };
+    if (doc.startViewTransition && motionOK()) doc.startViewTransition(apply);
+    else apply();
   }
 
   function copyEpisodeLink() {
@@ -1091,7 +1097,8 @@ export default function Studio() {
           <p className="lede">他们不念稿。会接话，会追问，也会不同意。你听到的是围着这篇文章坐下来的一场对谈。</p>
           <div className="mast-tools">
             <button type="button" className="texty" onClick={() => chooseTheme(theme === "day" ? "night" : "day")}>
-              {theme === "day" ? "夜里" : "白天"}
+              <span className="when-night">白天</span>
+              <span className="when-day">夜里</span>
             </button>
             <button type="button" className="texty" onClick={() => setHelpOpen(true)}>
               快捷键
