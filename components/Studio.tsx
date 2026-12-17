@@ -221,7 +221,7 @@ export default function Studio() {
   const draftEstimate = draft ? estimateSpeechSeconds(listTurns, job?.language || "zh") : 0;
   const draftShort =
     draft && job ? draftEstimate < job.minutes * 60 * shortRatio(job.minutes) : false;
-  const draftLong = draft && job && job.minutes < 12 ? draftEstimate > job.minutes * 60 * 1.35 + 5 : false;
+  const draftLong = draft && job && job.minutes < 12 ? draftEstimate > job.minutes * 60 * 1.2 + 3 : false;
   const current = turnIndex >= 0 ? job?.turns[turnIndex] : undefined;
   const liveId = playing || running ? current?.speaker : undefined;
   progressRef.current = job?.progress ?? 0;
