@@ -1020,6 +1020,8 @@ html[data-theme="day"] .lede { color: #4e4036; }
   .rates button { min-width: 0; flex: 1 1 0; padding: 8px 0; }
   .ticket { min-width: 0; flex: 1 1 160px; }
   .footer { display: flex; flex-direction: column; }
+  /* On a phone, an episode that is being made or played comes first; the desk follows below it. */
+  .stage.has-episode .booth { order: -1; }
 }
 
 .primers {

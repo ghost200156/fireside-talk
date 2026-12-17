@@ -957,7 +957,7 @@ export default function Studio() {
             </button>
           </div>
         </header>
-        <main className="stage">
+        <main className={running || draft || job?.status === "done" || browsing ? "stage has-episode" : "stage"}>
           <section
             className={drag ? "sheet over" : "sheet"}
             onDragOver={(event) => {
