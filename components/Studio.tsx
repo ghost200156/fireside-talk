@@ -1457,7 +1457,7 @@ export default function Studio() {
                     </li>
                   ))}
                 </ol>
-                <p className="detail" role="status">
+                <p className={running ? "detail holding" : "detail"} role="status">
                   {/* A new stage fades in; the running word count inside a stage just updates in place. */}
                   <span className="swap" key={`${job?.status}-${job?.stage}`}>
                     {job?.detail}

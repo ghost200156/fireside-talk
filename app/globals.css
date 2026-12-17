@@ -593,10 +593,12 @@ html[data-opening] .opening {
 
 .detail {
   margin: 0 0 16px;
-  /* Two lines held open: the status text grows and shrinks while writing, and must not push the script up and down. */
-  min-height: 3.3em;
+  min-height: 1.65em;
   color: #ddd2c3;
 }
+
+/* While writing, two lines are held open: the status text grows and shrinks and must not push the script up and down. */
+.detail.holding { min-height: 3.3em; }
 
 .note, .warning {
   margin: 0 0 12px;
@@ -705,7 +707,8 @@ html[data-opening] .opening {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
   gap: 14px;
-  align-items: center;
+  /* The play button lines up with the waveform it controls, not with the middle of the whole control block. */
+  align-items: start;
   margin-bottom: 16px;
   animation: rise var(--dur-3) var(--ease-out) both;
 }
