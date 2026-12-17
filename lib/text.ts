@@ -67,6 +67,8 @@ export function tidyLine(text: string): string {
   return text
     .replace(/(?:[“”"'])?\s*(?:\}\s*,?\s*\{)+\s*$/g, "")
     .replace(/[{}[\]]/g, "")
+    // Markdown emphasis from the model (*starts*, **this**) is shown and read as plain words.
+    .replace(/(\*{1,2}|_{2})(\S(?:[^*_]*\S)?)\1/g, "$2")
     .replace(/\s+/g, " ")
     .trim();
 }

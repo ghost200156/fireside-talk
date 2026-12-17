@@ -1,4 +1,4 @@
-import { splitReactions, varyOpeners, validateTurns } from "../lib/text.ts";
+import { tidyLine, splitReactions, varyOpeners, validateTurns } from "../lib/text.ts";
 function check(c, m) { if (!c) throw new Error(m); }
 const t = (speaker, text) => ({ speaker, text, pause: "beat", barge: false });
 const en = [t("lin","So the map is about silence?"), t("zhou","Not silence. Places you do not have to buy anything."), t("lin","So a schoolyard open after dark counts too?"), t("zhou","Exactly. That is where the map lives, no sales at all."), t("lin","So a river path that turns into a cafe is off it?"), t("zhou","Exactly. The shift to commerce cuts it off for good.")];
@@ -24,4 +24,6 @@ check(validateTurns(qa, 2, "en", "interview") !== "pingpong", "an interview may 
   check(split[6].text === "对。" && split[7].text.startsWith("可是"), "Chinese reaction split");
   check(splitReactions([lines[1]])[0] === lines[1], "the opening line is never split");
 }
+check(tidyLine("No—because the mind *starts* a sentence, **really**.") === "No—because the mind starts a sentence, really.", "markdown emphasis is dropped");
+check(tidyLine("2 * 3 = 6") === "2 * 3 = 6", "a lone asterisk stays");
 console.log("text checks ok");
