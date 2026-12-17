@@ -198,6 +198,9 @@ export default function Studio() {
   const [hint, setHint] = useState("");
   const [job, setJob] = useState<JobView | null>(null);
   const [clock, setClock] = useState(0);
+  const clockText = useRef<HTMLSpanElement | null>(null);
+  const waveRef = useRef<HTMLDivElement | null>(null);
+  const clockSecond = useRef(-1);
   const [turnIndex, setTurnIndex] = useState(-1);
   const [playing, setPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -358,6 +361,7 @@ export default function Studio() {
     const canvas = canvasRef.current;
     if (!audio || !audioSrc) return;
     const peaks = peaksRef.current;
+    clockSecond.current = -1;
     let frame = 0;
     const draw = (time: number) => {
       if (!canvas || !peaks.length) return;
@@ -399,7 +403,13 @@ export default function Studio() {
       draw(time);
       const next = turnAt(turnsRef.current, time);
       setTurnIndex((currentIndex) => (currentIndex === next ? currentIndex : next));
-      setClock((currentClock) => (Math.abs(currentClock - time) >= 0.2 ? time : currentClock));
+      // The running clock is written straight into the DOM once a second; re-rendering the whole studio five times a second made playback heavier than it needs to be.
+      const second = Math.floor(time);
+      if (second !== clockSecond.current) {
+        clockSecond.current = second;
+        if (clockText.current) clockText.current.textContent = fmt(time);
+        waveRef.current?.setAttribute("aria-valuenow", String(Math.round(time)));
+      }
     };
     const tick = () => {
       publish();
@@ -1487,6 +1497,7 @@ export default function Studio() {
                 </button>
                 <div>
                   <div
+                    ref={waveRef}
                     className="wave"
                     role="slider"
                     tabIndex={0}
@@ -1527,7 +1538,7 @@ export default function Studio() {
                     ))}
                   </div>
                   <div className="times">
-                    <span>{fmt(clock)}</span>
+                    <span ref={clockText}>{fmt(clock)}</span>
                     <span>{fmt(activeDuration)}</span>
                   </div>
                   <div className="transport">
