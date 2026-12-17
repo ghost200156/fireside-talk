@@ -461,8 +461,41 @@ html[data-theme="day"] .lede { color: #4e4036; }
   padding: var(--space-5) var(--space-5) var(--space-5);
   display: flex;
   flex-direction: column;
-  backdrop-filter: blur(8px);
+  position: relative;
 }
+
+/* Opening a link to an episode: a quiet placeholder holds the booth until the episode arrives, then the real table fades in. */
+.opening { display: none; }
+html[data-opening] .booth > :not(.opening) { opacity: 0; }
+.booth > :not(.opening) { transition: opacity var(--dur-3) var(--ease-out); }
+html[data-opening] .opening {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: absolute;
+  inset: var(--space-5);
+  pointer-events: none;
+}
+.opening-seals { display: flex; gap: 22px; margin: 34px 0 22px; }
+.opening-seals i, .opening-line {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  background: rgba(244, 239, 228, 0.07);
+}
+.opening-seals i { width: 68px; height: 68px; }
+.opening-line { height: 12px; width: 100%; }
+.opening-line.short { width: 46%; }
+.opening-line.mid { width: 72%; }
+.opening-seals i::after, .opening-line::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 224, 184, 0.09), transparent);
+  transform: translateX(-100%);
+  animation: sweep 1.6s var(--ease-in-out) infinite;
+}
+@keyframes sweep { to { transform: translateX(100%); } }
 
 .booth-head .eyebrow { color: var(--amber); }
 
@@ -1094,7 +1127,7 @@ button.download:focus-visible { outline: 2px solid var(--paper); outline-offset:
   .ticket { min-width: 0; flex: 1 1 160px; }
   .footer { display: flex; flex-direction: column; }
   /* On a phone, an episode that is being made or played comes first; the desk follows below it. */
-  .stage.has-episode .booth { order: -1; }
+  .stage.has-episode .booth, html[data-opening] .stage .booth { order: -1; }
   .line-tools { gap: 6px 11px; }
   .line-tools .texty { font-size: 13px; }
 }

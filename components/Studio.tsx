@@ -287,14 +287,18 @@ export default function Studio() {
     const id = new URLSearchParams(window.location.search).get("job");
     if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return;
     let stop = false;
+    const opened = () => {
+      delete document.documentElement.dataset.opening;
+    };
     fetch(`/api/jobs/${id}`, { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
-      .then((next: JobView | null) => {
+      .then(async (next: JobView | null) => {
         if (stop) return;
         if (next?.id) setJob(next);
-        else if (id) void openSaved(id);
+        else if (id) await openSaved(id);
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(opened);
     return () => {
       stop = true;
     };
@@ -1380,6 +1384,13 @@ export default function Studio() {
             </div>
           </section>
           <section className="booth">
+            <div className="opening" aria-hidden="true">
+              <div className="opening-seals"><i /><i /><i /></div>
+              <i className="opening-line" />
+              <i className="opening-line short" />
+              <i className="opening-line" />
+              <i className="opening-line mid" />
+            </div>
             <div className="booth-head">
               <p className="eyebrow">{shownTitle || "这一桌"}</p>
               <p className="count">

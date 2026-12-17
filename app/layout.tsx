@@ -27,7 +27,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: "try{if(localStorage.getItem('lubian-theme')==='day')document.documentElement.dataset.theme='day'}catch(e){}",
+            // Theme before first paint (no flash), and a flag for links to an episode so the booth shows a placeholder instead of the empty table.
+            __html:
+              "try{var d=document.documentElement;if(localStorage.getItem('lubian-theme')==='day')d.dataset.theme='day';if(/[?&]job=[0-9a-f-]{36}/i.test(location.search))d.dataset.opening='1'}catch(e){}",
           }}
         />
       </head>
