@@ -1,6 +1,6 @@
 import { castFor, member } from "./cast";
 import { chapterBudget, chapterPlan, keepWriting, planFor, usesChapters, type DurationPlan } from "./plan";
-import { estimateSpeechSeconds } from "./speech";
+import { estimateSpeechSeconds, fitToLength, speechBudget } from "./speech";
 import { remoteComplete } from "./remote";
 import {
   detectLanguage,
@@ -156,6 +156,7 @@ function systemPrompt(lang: Lang, speakers: SeatCount, plan: DurationPlan, cast?
       people,
       "不要让他们用同一种句式。同一个问题不要问第二遍。每一句都要带来一点新东西：一个例子、一个理由、一个反驳或一次让步。",
       `这一集的目标大约 ${plan.minutes} 分钟。请写满 ${plan.minTurns} 到 ${plan.maxTurns} 个回合，不要提前收束。`,
+      usesChapters(plan.minutes) ? "" : `全场说出口的字加起来不要超过约 ${speechBudget(plan.minutes * 60, plan.maxTurns, "zh")} 字，宁可多几句短接话，也不要长句。`,
       lineRule(lang, plan),
       "至少两次追问，至少一次温和反对，至少两次很短的接话。不要每句都是问句，至少四句是判断。",
       "必须争文章里的一个具体例子，也必须有人把文章里已有的反对意见说出来。",
@@ -175,6 +176,7 @@ function systemPrompt(lang: Lang, speakers: SeatCount, plan: DurationPlan, cast?
     people,
     "Do not give them the same sentence shape. Never ask the same question twice. Every line adds something new: an example, a reason, a rebuttal, or a concession.",
     `Target about ${plan.minutes} minute${plan.minutes === 1 ? "" : "s"}. Write ${plan.minTurns} to ${plan.maxTurns} turns. Do not wrap up early.`,
+    usesChapters(plan.minutes) ? "" : `Keep the whole script under about ${speechBudget(plan.minutes * 60, plan.maxTurns, "en")} spoken words; prefer quick exchanges to long lines.`,
     lineRule(lang, plan),
     "Include at least two follow-up questions, one gentle disagreement, and two very short reactions. Do not make every line a question.",
     "Argue one concrete detail from the article, and have someone say the objection that is already in it.",
@@ -370,13 +372,24 @@ async function produce(options: {
   if (script.turns.length < 4 || new Set(script.turns.map((turn) => turn.speaker)).size < 2) {
     throw new Error("没能写成一场有来有回的对谈。再试一次，或者把文章缩短一点。");
   }
+  let note = options.note;
+  if (!usesChapters(options.plan.minutes)) {
+    const fit = fitToLength(script.turns, options.language, options.plan.minutes * 60, Math.min(options.plan.minTurns, 10));
+    if (fit.dropped || fit.tightened) {
+      console.log(`[lubian] fit minutes=${options.plan.minutes} dropped=${fit.dropped} tightened=${fit.tightened} before=${estimateSpeechSeconds(script.turns, options.language).toFixed(0)} after=${estimateSpeechSeconds(fit.turns, options.language).toFixed(0)}`);
+      script = { ...script, turns: fit.turns };
+      const parts = [fit.tightened ? `${fit.tightened} 句太长，只留了前面的话` : "", fit.dropped ? `中间删掉了 ${fit.dropped} 句，好贴近 ${options.plan.minutes} 分钟` : ""].filter(Boolean);
+      note = [note, `稿子比目标长：${parts.join("；")}。删掉的句子不会再出现，可以在改稿时调整，或重写整场。`].filter(Boolean).join(" ");
+      problem = validateTurns(script.turns, options.speakers, options.language);
+    }
+  }
   const names = [...new Set(script.turns.map((turn) => seated(options.speakers, options.cast).find((person) => person.id === turn.speaker)?.name || member(turn.speaker).name))].join("、");
   console.log(`[lubian] script turns=${script.turns.length} speakers=${names} lang=${options.language} minutes=${options.plan.minutes}`);
   return {
     title: script.title,
     turns: script.turns,
     warning: warningFor(problem),
-    note: options.note,
+    note,
     language: options.language,
     chapters: [] as ChapterMark[],
   };

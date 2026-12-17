@@ -195,7 +195,7 @@ export function warningFor(problem: string | null): string {
   if (problem === "short") return "这版对谈偏短，不过已经能听。";
   if (problem === "speakers") return "有一位这次话少了一些。";
   if (problem === "questions") return "这版追问少了一些，更像顺着往下谈。";
-  if (problem === "flat") return "有几句偏长，听的时候能感觉到。";
+  if (problem === "flat") return "短接话很少，几乎每句都一样长，听起来会偏平。";
   return "";
 }
 
