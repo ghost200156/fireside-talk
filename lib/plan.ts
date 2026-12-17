@@ -83,7 +83,8 @@ export function shortRatio(minutes: number): number {
 
 export function shortfall(actualSeconds: number, minutes: Minutes): string {
   const target = minutes * 60;
-  const ratio = shortRatio(minutes);
+  // Short episodes: warn under 0.85 of the target, mirroring the too-long warning. (shortRatio stays for the draft estimate.)
+  const ratio = usesChapters(minutes) ? shortRatio(minutes) : 0.85;
   if (!Number.isFinite(actualSeconds) || actualSeconds >= target * ratio) return "";
   const whole = Math.max(1, Math.round(actualSeconds));
   const mins = Math.floor(whole / 60);

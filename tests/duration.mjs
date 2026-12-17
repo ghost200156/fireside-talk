@@ -39,7 +39,9 @@ check(shortfall(10 * 60, 30).includes("没有达到 30 分钟"), "a short half h
 check(shortfall(10 * 60, 30).includes("没有用静音"), "silence is not used to fill time");
 check(shortfall(28 * 60, 30) === "", "a long enough episode is not warned");
 check(shortfall(24 * 60, 30).includes("没有达到 30 分钟"), "twenty four minutes of a half hour is still named");
-check(shortfall(40, 1) === "", "a one minute episode can be a little short");
+check(shortfall(40, 1).includes("没有达到 1 分钟"), "a one minute episode of 40 seconds is named as short");
+check(shortfall(54.5, 1) === "", "a one minute episode of 54.5 seconds is close enough");
+check(shortfall(50, 1).includes("没有达到 1 分钟"), "a one minute episode under 51 seconds is named as short");
 
 const turns = Array.from({ length: 10 }, () => ({ text: "字".repeat(38) }));
 const seconds = estimateSpeechSeconds(turns, "zh");
