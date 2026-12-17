@@ -312,7 +312,7 @@ h1 {
   cursor: pointer;
 }
 
-.hint { margin: 8px 0 0; color: var(--muted); font-size: 13px; min-height: 1.4em; }
+.hint { margin: 8px 0 0; color: var(--muted); font-size: 13px; min-height: 1.4em; text-wrap: pretty; }
 .hint.bad { color: #9a3b2a; }
 
 .seal {

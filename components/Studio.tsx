@@ -808,7 +808,7 @@ export default function Studio() {
               </button>
             </form>
             <p className={localError ? "hint bad" : "hint"} role={localError ? "alert" : "status"} aria-live={localError ? "assertive" : "polite"}>
-              {localError || hint || (emptyDesk ? "先贴一篇文章，或取一个链接。四十个字以上才能开谈。" : "")}
+              {localError || hint || (emptyDesk ? <>先贴一篇文章，或取一个链接。<br />四十个字以上才能开谈。</> : "")}
             </p>
             {sourceTitle ? (
               <div className="fetched">
