@@ -1,4 +1,4 @@
-import { gapSeconds, levelClip, mixDialogue, rms } from "../lib/mix.ts";
+import { gapSeconds, levelClip, levelFilter, loudnessGainDb, mixDialogue, parseEbur128, rms } from "../lib/mix.ts";
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -30,4 +30,11 @@ const mixed = mixDialogue([
 check(mixed.spans[1].start < mixed.spans[0].end, "a short overlap starts before the previous line ends");
 check(rms(mixed.samples) > 0.02, "the mix is not silent");
 
+check(loudnessGainDb(-23.5) === 5.5, "a quiet episode is lifted to -18 LUFS");
+check(loudnessGainDb(-40) === 9, "the lift stops at 9 dB");
+check(loudnessGainDb(-8) === -6, "a loud episode is turned down, at most 6 dB");
+check(loudnessGainDb(-80) === 0, "silence is left alone");
+check(levelFilter(5.5).startsWith("volume=5.5dB,alimiter=limit=0.841"), "the limiter sits at -1.5 dBFS");
+const parsed = parseEbur128("t: 1 I: -30 LUFS\n  Summary:\n\n  Integrated loudness:\n    I:         -23.5 LUFS\n    Threshold: -33.7 LUFS\n\n  True peak:\n    Peak:       -2.6 dBFS");
+check(parsed && parsed.integrated === -23.5 && parsed.peak === -2.6, "the summary, not a running line, is read");
 console.log("mix checks ok");

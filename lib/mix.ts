@@ -112,3 +112,28 @@ export function rms(samples: Float32Array): number {
   }
   return Math.sqrt(sum / Math.max(1, count));
 }
+
+/** Episode loudness: aim for about -18 LUFS (a common target for mono spoken podcasts), never past -1.5 dBFS peak. */
+export const EPISODE_LUFS = -18;
+export const EPISODE_PEAK_DB = -1.5;
+
+/** Gain toward the target. Peaks are left to a lookahead limiter, so a single plosive cannot keep the whole episode quiet. */
+export function loudnessGainDb(integrated: number): number {
+  if (!Number.isFinite(integrated) || integrated < -70) return 0;
+  const gain = EPISODE_LUFS - integrated;
+  return Math.max(-6, Math.min(9, Math.round(gain * 10) / 10));
+}
+
+/** ffmpeg filter that applies the gain and keeps peaks under EPISODE_PEAK_DB. */
+export function levelFilter(gainDb: number): string {
+  const limit = Math.pow(10, EPISODE_PEAK_DB / 20).toFixed(3);
+  return `volume=${gainDb}dB,alimiter=limit=${limit}:attack=5:release=60:level=disabled`;
+}
+
+export function parseEbur128(log: string): { integrated: number; peak: number } | null {
+  const summary = log.slice(log.lastIndexOf("Summary:"));
+  const integrated = Number(/I:\s*(-?[\d.]+)\s*LUFS/.exec(summary)?.[1]);
+  const peak = Number(/Peak:\s*(-?[\d.]+|-inf)\s*dBFS/.exec(summary)?.[1]);
+  if (!Number.isFinite(integrated)) return null;
+  return { integrated, peak: Number.isFinite(peak) ? peak : -Infinity };
+}

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { member } from "./cast";
 import { chapterFile } from "./chapters";
-import { mixDialogue, rms, type Clip } from "./mix";
+import { levelFilter, loudnessGainDb, mixDialogue, parseEbur128, rms, type Clip } from "./mix";
 import { voiceDir, zipvoicePaths } from "./models";
 import { openAiVoices, remoteSpeech } from "./remote";
 import { deliveryPace } from "./speech";
@@ -335,7 +335,25 @@ function encodeWav(samples: Float32Array, sampleRate: number): Buffer {
   return Buffer.concat([header, pcm]);
 }
 
-function encodeMp3(samples: Float32Array, sampleRate: number, title: string, comment: string, meta = ""): Promise<Buffer | null> {
+/** Integrated loudness of the mixed episode, measured by ffmpeg's EBU R128 meter. Null when ffmpeg is missing. */
+function measureLoudness(samples: Float32Array, sampleRate: number): Promise<{ integrated: number; peak: number } | null> {
+  return new Promise((resolve) => {
+    const child = spawn("ffmpeg", ["-hide_banner", "-nostats", "-f", "f32le", "-ar", String(sampleRate), "-ac", "1", "-i", "pipe:0", "-af", "ebur128=peak=sample", "-f", "null", "-"], {
+      stdio: ["pipe", "ignore", "pipe"],
+    });
+    let log = "";
+    child.stderr.on("data", (chunk) => {
+      log += String(chunk);
+      if (log.length > 400_000) log = log.slice(-20_000);
+    });
+    child.on("error", () => resolve(null));
+    child.on("close", () => resolve(parseEbur128(log)));
+    child.stdin.on("error", () => undefined);
+    child.stdin.end(Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength));
+  });
+}
+
+function encodeMp3(samples: Float32Array, sampleRate: number, title: string, comment: string, meta = "", filter = ""): Promise<Buffer | null> {
   return new Promise((resolve) => {
     const args = [
       "-hide_banner",
@@ -356,6 +374,7 @@ function encodeMp3(samples: Float32Array, sampleRate: number, title: string, com
       writeFileSync(metaPath, meta);
       args.push("-i", metaPath, "-map_metadata", "1");
     }
+    if (filter) args.push("-af", filter, "-ar", String(sampleRate));
     args.push(
       "-codec:a",
       "libmp3lame",
@@ -382,12 +401,12 @@ function encodeMp3(samples: Float32Array, sampleRate: number, title: string, com
       resolve(buffer);
     };
     child.on("error", () => {
-      if (meta) void encodeMp3(samples, sampleRate, title, comment).then(finish);
+      if (meta) void encodeMp3(samples, sampleRate, title, comment, "", filter).then(finish);
       else finish(null);
     });
     child.on("close", (code) => {
       if (code === 0 && chunks.length) finish(Buffer.concat(chunks));
-      else if (meta) void encodeMp3(samples, sampleRate, title, comment).then(finish);
+      else if (meta) void encodeMp3(samples, sampleRate, title, comment, "", filter).then(finish);
       else finish(null);
     });
     const payload = Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength);
@@ -428,7 +447,10 @@ export async function writeEpisode(options: {
     duration: options.samples.length / options.sampleRate,
     chapters: options.chapters || [],
   });
-  const mp3 = await encodeMp3(options.samples, options.sampleRate, options.title || "炉边", comment, meta);
+  const loudness = await measureLoudness(options.samples, options.sampleRate);
+  const gain = loudness ? loudnessGainDb(loudness.integrated) : 0;
+  if (loudness) console.log(`[lubian] loudness id=${options.id} measured=${loudness.integrated} LUFS peak=${loudness.peak} gain=${gain} dB`);
+  const mp3 = await encodeMp3(options.samples, options.sampleRate, options.title || "炉边", comment, meta, gain ? levelFilter(gain) : "");
   if (mp3 && mp3.length > 1000) {
     const file = path.join(dir, `${options.id}.mp3`);
     await writeFile(file, mp3);
