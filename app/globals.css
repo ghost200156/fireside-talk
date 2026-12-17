@@ -837,9 +837,19 @@ html[data-opening] .opening {
   transition: transform var(--dur-3) var(--ease-out);
 }
 
-.script li.active {
-  background: rgba(224, 161, 90, 0.1);
+/* The line being spoken warms up and cools down through an opacity layer, never a hard background swap. */
+.script li { position: relative; isolation: isolate; }
+.script li::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, rgba(224, 161, 90, 0.14), rgba(224, 161, 90, 0.05));
+  opacity: 0;
+  transition: opacity var(--dur-3) var(--ease-out);
+  pointer-events: none;
 }
+.script li.active::before { opacity: 1; }
 
 .script li.active .bar { transform: scaleY(1); }
 
