@@ -123,6 +123,31 @@ export function splitSpeech(text: string, lang: Lang): string[] {
 const SPEAKERS: SpeakerId[] = ["lin", "zhou", "chen", "shen", "jiang", "su"];
 const PAUSES: Pause[] = ["tight", "beat", "think"];
 
+const EN_OPENER = /^(So|And|Yes|Exactly|Right|Well)\b[,.!—–-]?\s+(?=\S)/;
+const ZH_OPENER = /^(所以|那|对|没错|是的|其实)[，,。！!]?(?=\S)/;
+
+/** Small models love to open line after line with "So…" or "Exactly." The repeat is dropped when the same opener was used in the last few lines. */
+export function varyOpeners(turns: ScriptTurn[]): ScriptTurn[] {
+  const recent: string[] = [];
+  return turns.map((turn) => {
+    const zh = /[\u4e00-\u9fff]/.test(turn.text);
+    const match = turn.text.match(zh ? ZH_OPENER : EN_OPENER);
+    let text = turn.text;
+    if (match) {
+      const word = match[1].toLowerCase();
+      const rest = turn.text.slice(match[0].length).trim();
+      const restLong = zh ? rest.length >= 8 : rest.split(/\s+/).length >= 4;
+      if (recent.slice(-4).includes(word) && restLong) {
+        text = zh ? rest : rest.charAt(0).toUpperCase() + rest.slice(1);
+      }
+      recent.push(word);
+    } else {
+      recent.push("");
+    }
+    return text === turn.text ? turn : { ...turn, text };
+  });
+}
+
 export function normalizeTurns(raw: unknown, speakers: SeatCount): ScriptTurn[] {
   const record = raw && typeof raw === "object" ? (raw as { turns?: unknown; title?: unknown }) : {};
   const list = Array.isArray(record.turns) ? record.turns : Array.isArray(raw) ? raw : [];
@@ -149,7 +174,7 @@ export function normalizeTurns(raw: unknown, speakers: SeatCount): ScriptTurn[] 
     const barge = (Boolean(row.barge) || shortReaction) && text.length <= 16 && turns.length > 0;
     turns.push({ speaker, text, pause, barge });
   }
-  return turns.slice(0, 40);
+  return varyOpeners(turns.slice(0, 40));
 }
 
 const GENERIC_TITLE = /^(炉边这一集|这一集|未名|Fireside|Untitled)$/i;
@@ -184,6 +209,7 @@ export function validateTurns(turns: ScriptTurn[], speakers: SeatCount, lang: La
   if (used.size < need) return "speakers";
   const questions = turns.filter((turn) => /[?？]/.test(turn.text)).length;
   if (questions < 2) return "questions";
+  if (turns.length >= 10 && questions / turns.length > 0.45) return "pingpong";
   const shorts = turns.filter((turn) =>
     lang === "en" ? turn.text.trim().split(/\s+/).filter(Boolean).length <= 5 : turn.text.length <= 12,
   ).length;
@@ -196,6 +222,7 @@ export function warningFor(problem: string | null): string {
   if (problem === "speakers") return "有一位这次话少了一些。";
   if (problem === "questions") return "这版追问少了一些，更像顺着往下谈。";
   if (problem === "flat") return "短接话很少，几乎每句都一样长，听起来会偏平。";
+  if (problem === "pingpong") return "问句偏多，有点一问一答，像在审问。";
   return "";
 }
 

@@ -5,7 +5,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --experimental-strip-types tests/duration.mjs && node --experimental-strip-types tests/mix.mjs && node --experimental-strip-types tests/chapters.mjs && node --experimental-strip-types tests/notes.mjs && node --experimental-strip-types tests/download.mjs && node --experimental-strip-types tests/speech.mjs"
+    "test": "node --experimental-strip-types tests/duration.mjs && node --experimental-strip-types tests/mix.mjs && node --experimental-strip-types tests/chapters.mjs && node --experimental-strip-types tests/notes.mjs && node --experimental-strip-types tests/download.mjs && node --experimental-strip-types tests/speech.mjs && node --experimental-strip-types tests/text.mjs"
   },
   "dependencies": {
     "next": "^15.5.7",
