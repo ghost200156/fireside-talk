@@ -756,11 +756,12 @@ export default function Studio() {
 
   return (
     <>
+      <div className="grain" aria-hidden="true" />
       <div className="lamp" aria-hidden="true" />
       <div className="wrap">
         <header className="mast">
           <div>
-            <p className="kicker">一篇文章 · 两人到六人</p>
+            <p className="kicker"><i className="ember-dot" aria-hidden="true" />一篇文章 · 两人到六人</p>
             <h1>炉边</h1>
           </div>
           <p className="lede">他们不念稿。会接话，会追问，也会不同意。你听到的是围着这篇文章坐下来的一场对谈。</p>
@@ -856,7 +857,7 @@ export default function Studio() {
               ))}
             </ul>
             <p className="choice-label">大概多长</p>
-            <div className="seats" role="radiogroup" aria-label="目标时长">
+            <div className="seats lengths" role="radiogroup" aria-label="目标时长">
               {PLANS.map((plan) => (
                 <button
                   key={plan.minutes}
@@ -1213,7 +1214,8 @@ export default function Studio() {
               </ol>
             ) : (
               <div className="idle">
-                <p>{running ? "稿子还在写。写好了，他们才开口。" : "还没有人开口。把文章放进来，他们就围着它坐下。"}</p>
+                <p className="idle-kicker">{running ? "还在写" : "空着的位子"}</p>
+                <p>{running ? "稿子还在写。写好了，他们才开口。" : "还没有人开口。把文章放在左边，他们就围着它坐下。"}</p>
               </div>
             )}
             {draft ? (
