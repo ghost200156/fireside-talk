@@ -26,8 +26,11 @@ type SherpaModule = {
   writeWave?: (filename: string, audio: { samples: Float32Array; sampleRate: number }) => void;
 };
 
+type SherpaAudio = { samples: Float32Array; sampleRate: number };
+
 type SherpaTts = {
-  generate: (input: unknown) => { samples: Float32Array; sampleRate: number };
+  generate: (input: unknown) => SherpaAudio;
+  generateAsync?: (input: unknown) => Promise<SherpaAudio>;
   free?: () => void;
 };
 
@@ -100,7 +103,14 @@ async function getTts(dir: string, kind: "kokoro" | "zipvoice", lang: Lang): Pro
   return { sherpa, tts: cached.tts };
 }
 
-function speak(sherpa: SherpaModule, tts: SherpaTts, text: string, voice: Voice, silenceScale = 0.2) {
+/** Runs synthesis off the main thread when the addon can, so the page keeps getting progress while a line is spoken. */
+async function render(tts: SherpaTts, input: unknown): Promise<SherpaAudio> {
+  if (typeof tts.generateAsync === "function") return tts.generateAsync(input);
+  await new Promise((resolve) => setImmediate(resolve));
+  return tts.generate(input);
+}
+
+async function speak(sherpa: SherpaModule, tts: SherpaTts, text: string, voice: Voice, silenceScale = 0.2): Promise<SherpaAudio> {
   const speed = voice.speed;
   try {
     if (sherpa.GenerationConfig) {
@@ -109,12 +119,12 @@ function speak(sherpa: SherpaModule, tts: SherpaTts, text: string, voice: Voice,
         speed,
         silenceScale,
       });
-      return tts.generate({ text, generationConfig });
+      return await render(tts, { text, generationConfig });
     }
   } catch (error) {
     console.log("[lubian] generation config fallback", error instanceof Error ? error.message : "unknown");
   }
-  return tts.generate({ text, sid: voice.sid, speed });
+  return render(tts, { text, sid: voice.sid, speed });
 }
 
 function trimSilence(samples: Float32Array, sampleRate: number): Float32Array {
@@ -170,7 +180,7 @@ async function speakZip(
     referenceSampleRate: wave.sampleRate,
     referenceText: ref.text,
   });
-  const audio = tts.generate({ text, sid: 0, speed: voice.speed, generationConfig });
+  const audio = await render(tts, { text, sid: 0, speed: voice.speed, generationConfig });
   return { samples: Float32Array.from(audio.samples), sampleRate: audio.sampleRate || 24000 };
 }
 
@@ -237,7 +247,7 @@ export async function synthesizeDialogue(options: {
             Math.max(0, (options.cast ?? []).findIndex((item) => item.id === person.id)),
           );
         } else if (local) {
-          const generated = speak(local.sherpa, local.tts, piece, paced, silence);
+          const generated = await speak(local.sherpa, local.tts, piece, paced, silence);
           audio = { samples: Float32Array.from(generated.samples), sampleRate: generated.sampleRate || 24000 };
         } else {
           throw new Error("没有可用的声音模型。");
@@ -250,7 +260,7 @@ export async function synthesizeDialogue(options: {
         }
         const simpler = piece.replace(/[^\u4e00-\u9fffa-zA-Z0-9，。！？、,.!?' ]/g, "");
         try {
-          const generated = speak(local!.sherpa, local!.tts, simpler || piece, paced, silence);
+          const generated = await speak(local!.sherpa, local!.tts, simpler || piece, paced, silence);
           audio = { samples: Float32Array.from(generated.samples), sampleRate: generated.sampleRate || 24000 };
         } catch {
           throw new Error(
@@ -440,7 +450,7 @@ export async function previewLine(options: {
   voice: { sid: number; speed: number };
 }): Promise<Buffer> {
   const { sherpa, tts } = await getTts(options.modelDir, "kokoro", options.lang);
-  const audio = speak(sherpa, tts, PREVIEW_LINE[options.lang], options.voice, 0.2);
+  const audio = await speak(sherpa, tts, PREVIEW_LINE[options.lang], options.voice, 0.2);
   const sampleRate = audio.sampleRate || 24000;
   const samples = trimSilence(Float32Array.from(audio.samples), sampleRate);
   return encodeWav(samples, sampleRate);
