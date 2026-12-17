@@ -7,7 +7,7 @@ import { CAST, CAST_PRESETS, DEFAULT_VOICE, SCRIPT_ENGINE, SCRIPT_LABEL, VOICE_H
 import { PLANS, shortRatio } from "@/lib/plan";
 import { estimateSpeechSeconds } from "@/lib/speech";
 import { SAMPLES } from "@/lib/samples";
-import { forgetEpisode, listEpisodes, loadAudio, saveEpisode, type ShelfMeta } from "@/lib/shelf";
+import { SHELF_LIMIT, forgetEpisode, listEpisodes, loadAudio, saveEpisode, type ShelfMeta } from "@/lib/shelf";
 import type { EngineConfig, JobView, Minutes, SeatCount, SpeakerId, ViewTurn } from "@/lib/types";
 
 const STAGES = ["准备", "对谈", "改稿", "出声", "完成"];
@@ -57,6 +57,24 @@ function defaultChoices(): Choice[] {
 
 function motionOK() {
   return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** A tiny drawing of an episode's loudness, so saved episodes are told apart at a glance. */
+function Wavelet({ peaks }: { peaks: number[] }) {
+  const bars = 28;
+  if (!peaks?.length) return null;
+  const step = peaks.length / bars;
+  const heights = Array.from({ length: bars }, (_, index) => {
+    const slice = peaks.slice(Math.floor(index * step), Math.max(Math.floor(index * step) + 1, Math.floor((index + 1) * step)));
+    return Math.max(0.12, Math.min(1, Math.max(...slice)));
+  });
+  return (
+    <svg className="wavelet" viewBox={`0 0 ${bars * 4} 16`} preserveAspectRatio="none" aria-hidden="true">
+      {heights.map((height, index) => (
+        <rect key={index} x={index * 4} y={(16 - height * 16) / 2} width="2.2" height={height * 16} rx="1" />
+      ))}
+    </svg>
+  );
 }
 
 function fmt(seconds: number) {
@@ -157,6 +175,7 @@ export default function Studio() {
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [host, setHost] = useState(false);
   const [shelf, setShelf] = useState<ShelfMeta[]>([]);
+  const [shelfQuery, setShelfQuery] = useState("");
   const [browsing, setBrowsing] = useState(false);
   const [library, setLibrary] = useState<ShelfMeta | null>(null);
   const [audioSrc, setAudioSrc] = useState("");
@@ -762,7 +781,9 @@ export default function Studio() {
     setShelf(await listEpisodes().catch(() => []));
   }
 
-  async function openSaved(id: string) {
+  async function openSaved(id: string, at?: number) {
+    // Opening from a search hit starts at that line: the player's own resume point is set before the audio loads.
+    if (at !== undefined && at > 2) window.localStorage.setItem(`lubian-time:${id}`, Math.max(0, at - 0.4).toFixed(1));
     const rows = await listEpisodes().catch(() => [] as ShelfMeta[]);
     const meta = rows.find((item) => item.id === id);
     if (!meta) return;
@@ -934,6 +955,27 @@ export default function Studio() {
   const voice = job?.engineVoice || voiceLabel(job?.language || "zh", engine.voice.provider);
   const scriptLabel = job?.engineScript || SCRIPT_LABEL;
   const honest = job?.voiceNote || VOICE_HONEST;
+
+  const shelfNeedle = shelfQuery.trim().toLowerCase();
+  const shelfMatches = shelf
+    .map((item) => {
+      if (!shelfNeedle) return { item, hit: null };
+      const turn = item.turns.find((row) => row.text.toLowerCase().includes(shelfNeedle));
+      if (!turn) return (item.title || "").toLowerCase().includes(shelfNeedle) ? { item, hit: null } : null;
+      const at = turn.text.toLowerCase().indexOf(shelfNeedle);
+      const from = Math.max(0, at - 12);
+      return {
+        item,
+        hit: {
+          name: turn.name,
+          start: turn.start,
+          before: (from > 0 ? "…" : "") + turn.text.slice(from, at),
+          match: turn.text.slice(at, at + shelfNeedle.length),
+          after: turn.text.slice(at + shelfNeedle.length, at + shelfNeedle.length + 16) + (at + shelfNeedle.length + 16 < turn.text.length ? "…" : ""),
+        },
+      };
+    })
+    .filter((row): row is NonNullable<typeof row> => Boolean(row));
 
   return (
     <>
@@ -1575,14 +1617,33 @@ export default function Studio() {
             {shelf.length ? (
               <div className="shelf">
                 <p className="choice-label">最近听过</p>
+                {shelf.length >= 3 ? (
+                  <label className="shelf-search">
+                    <span className="sr-only">在听过的几集里找</span>
+                    <input
+                      type="search"
+                      value={shelfQuery}
+                      placeholder="找一句话，或一集的名字"
+                      onChange={(event) => setShelfQuery(event.target.value)}
+                    />
+                  </label>
+                ) : null}
                 <div className="tickets">
-                  {shelf.map((item) => (
+                  {shelfMatches.map(({ item, hit }) => (
                     <div key={item.id} className={browsing && library?.id === item.id ? "ticket on" : "ticket"}>
-                      <button type="button" onClick={() => void openSaved(item.id)}>
+                      <button type="button" onClick={() => void openSaved(item.id, hit?.start)}>
+                        <Wavelet peaks={item.peaks} />
                         <strong>{item.title || "未名"}</strong>
                         <small>
-                          {fmt(item.duration)} · {item.minutes} 分钟的目标
+                          {fmt(item.duration)} · {item.minutes} 分钟的目标{item.language === "en" ? " · 英文" : ""}
                         </small>
+                        {hit ? (
+                          <small className="hit">
+                            {hit.name}：{hit.before}
+                            <mark>{hit.match}</mark>
+                            {hit.after}
+                          </small>
+                        ) : null}
                       </button>
                       <button type="button" className="texty" onClick={() => void forgetSaved(item.id)}>
                         移出
@@ -1590,7 +1651,8 @@ export default function Studio() {
                     </div>
                   ))}
                 </div>
-                <p className="field-note">这几集存在这台浏览器里，刷新还在。炉边不把它们放到服务器上。</p>
+                {shelfQuery.trim() && !shelfMatches.length ? <p className="field-note">没有哪一集说过「{shelfQuery.trim()}」。</p> : null}
+                <p className="field-note">最近的 {SHELF_LIMIT} 集存在这台浏览器里，刷新还在。炉边不把它们放到服务器上。</p>
               </div>
             ) : null}
             <p className="colophon">

@@ -14,6 +14,9 @@ export type ShelfMeta = {
   voiceNote: string;
 };
 
+/** How many finished episodes stay in this browser. */
+export const SHELF_LIMIT = 12;
+
 const DB_NAME = "lubian";
 const STORE = "episodes";
 
@@ -38,7 +41,7 @@ export async function saveEpisode(meta: ShelfMeta, audio: Blob): Promise<void> {
     tx.onerror = () => reject(tx.error);
   });
   const all = await listEpisodes();
-  const extra = all.slice(4);
+  const extra = all.slice(SHELF_LIMIT);
   if (!extra.length) return;
   const cleanup = db.transaction(STORE, "readwrite");
   for (const item of extra) cleanup.objectStore(STORE).delete(item.id);
