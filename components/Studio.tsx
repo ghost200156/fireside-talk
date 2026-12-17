@@ -1252,6 +1252,14 @@ export default function Studio() {
                       : "尚未出声"}
               </p>
             </div>
+            {job && !browsing ? (
+              <p className="episode-meta" key={job.id}>
+                <span>{TONES.find((item) => item.id === job.tone)?.label || "闲聊"}</span>
+                <span>{job.speakers} 人</span>
+                <span>{job.language === "en" ? "英文" : "中文"}</span>
+                <span>目标 {job.minutes} 分钟</span>
+              </p>
+            ) : null}
             <div className={liveId ? "seals speaking" : "seals"} aria-hidden="true">
               {shownCast.map((person) => (
                 <div key={person.id} className={liveId === person.id ? "stamp live" : "stamp"}>

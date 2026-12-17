@@ -65,6 +65,7 @@ export type JobView = {
   progress: number;
   speakers: SeatCount;
   minutes: Minutes;
+  tone?: string;
   title: string;
   language: Lang;
   chapters: ChapterMark[];

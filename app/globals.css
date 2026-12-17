@@ -448,6 +448,26 @@ html[data-theme="day"] .lede { color: #4e4036; }
 
 .booth-head .eyebrow { color: var(--amber); }
 
+.episode-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -4px 0 14px;
+  padding: 0;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  color: #b7aa9c;
+  animation: settle 480ms var(--ease) both;
+}
+
+.episode-meta span {
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  padding: 1px 9px;
+}
+
+.episode-meta span:first-child { color: var(--amber); border-color: rgba(228, 161, 90, 0.4); }
+
 .meter {
   position: relative;
   margin: 14px 0 10px;
