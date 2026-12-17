@@ -161,6 +161,13 @@ export default function Studio() {
   const [minuteDraft, setMinuteDraft] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState<SpeakerId | null>(null);
   const [hearing, setHearing] = useState<number | null>(null);
+  const [focusLine, setFocusLine] = useState<number | null>(null);
+  useEffect(() => {
+    if (focusLine === null) return;
+    const field = document.querySelector<HTMLTextAreaElement>(`textarea[data-line="${focusLine}"]`);
+    field?.focus();
+    setFocusLine(null);
+  }, [focusLine]);
   const previewAudio = useRef<HTMLAudioElement | null>(null);
   const [drag, setDrag] = useState(false);
   const [fetching, setFetching] = useState(false);
@@ -649,6 +656,19 @@ export default function Studio() {
       const base = current ?? job?.turns.map((turn) => ({ speaker: turn.speaker, text: turn.text })) ?? [];
       return base.map((line, lineIndex) => (lineIndex === index ? { ...line, ...partial } : line));
     });
+  }
+
+  function insertLine(index: number) {
+    setDraftLines((current) => {
+      const base = current ?? job?.turns.map((turn) => ({ speaker: turn.speaker, text: turn.text })) ?? [];
+      if (base.length >= 200) return base;
+      // The new line goes to whoever is not speaking right here, which is how a reply usually lands.
+      const here = base[index]?.speaker;
+      const after = base[index + 1]?.speaker;
+      const other = lineCast.find((person) => person.id !== here && person.id !== after) ?? lineCast.find((person) => person.id !== here) ?? lineCast[0];
+      return [...base.slice(0, index + 1), { speaker: other.id, text: "" }, ...base.slice(index + 1)];
+    });
+    setFocusLine(index + 1);
   }
 
   function deleteLine(index: number) {
@@ -1586,6 +1606,8 @@ export default function Studio() {
                         <textarea
                           rows={2}
                           aria-label={`${turn.name}的这句`}
+                          data-line={index}
+                          placeholder={turn.text ? undefined : "新的一句，空着就不会读"}
                           value={turn.text}
                           onClick={(event) => event.stopPropagation()}
                           onChange={(event) => patchLine(index, { text: event.target.value.slice(0, 180) })}
@@ -1610,7 +1632,7 @@ export default function Studio() {
                             <button
                               type="button"
                               className={hearing === index ? "texty hear on" : "texty hear"}
-                              disabled={running || Boolean(pending) || (hearing !== null && hearing !== index)}
+                              disabled={running || Boolean(pending) || !turn.text.trim() || (hearing !== null && hearing !== index)}
                               aria-pressed={hearing === index}
                               onClick={(event) => { event.stopPropagation(); void hearLine(index); }}
                             >
@@ -1619,6 +1641,9 @@ export default function Studio() {
                           ) : null}
                           <button type="button" className="texty" disabled={listTurns.length <= 4} onClick={(event) => { event.stopPropagation(); deleteLine(index); }}>
                             删掉
+                          </button>
+                          <button type="button" className="texty" aria-label={`在${turn.name}这句后面加一句`} disabled={listTurns.length >= 200} onClick={(event) => { event.stopPropagation(); insertLine(index); }}>
+                            加一句
                           </button>
                         </div>
                       </div>

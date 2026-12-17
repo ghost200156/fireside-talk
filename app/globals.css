@@ -1079,6 +1079,8 @@ button.download:focus-visible { outline: 2px solid var(--paper); outline-offset:
   .footer { display: flex; flex-direction: column; }
   /* On a phone, an episode that is being made or played comes first; the desk follows below it. */
   .stage.has-episode .booth { order: -1; }
+  .line-tools { gap: 6px 11px; }
+  .line-tools .texty { font-size: 13px; }
 }
 
 .primers {
