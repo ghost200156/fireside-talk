@@ -69,4 +69,6 @@ CosyVoice 3 的频谱更接近人声，但在 4 核 CPU 上大约要 12 倍实�
 - Fish Audio、Higgs、F5-TTS、Spark-TTS、ChatTTS 有托管或商用上的许可限制，或权重不是可商用的，所以不作为默认。
 - VibeVoice 的代码已被微软撤下，不使用。
 
+2026-12-17 在一台带 NVIDIA GeForce GTX 1650（4GB 显存，桌面已经占了约 1.6GB，驱动 512.72 / CUDA 11.6）的 Windows 电脑上看过：node-llama-cpp 的 CUDA 预编译包和这版驱动不兼容，Vulkan 也没有可用的预编译包，所以文稿和声音都在 CPU 上跑。4GB 远不够上面那些重模型，所以没有接。想让文稿模型试试显卡，可以在启动前设 `LUBIAN_LLM_GPU=auto`：能用就把放得下的层放到显卡上，不能用就自动回到 CPU。默认关着。
+
 没有显卡时，请继续用 Kokoro。不要为了这些更重的模型去配一把密钥；炉边的默认路径不收费。

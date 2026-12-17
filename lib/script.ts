@@ -27,7 +27,7 @@ type Progress = {
 };
 
 type LlamaRuntime = {
-  loadModel: (options: { modelPath: string; gpuLayers: number }) => Promise<LlamaModel>;
+  loadModel: (options: { modelPath: string; gpuLayers: number | "auto" }) => Promise<LlamaModel>;
   createGrammarForJsonSchema: (schema: unknown) => Promise<unknown>;
   dispose?: () => Promise<void> | void;
   cpuMathCores?: number;
@@ -40,6 +40,11 @@ function threadsFor(llama: LlamaRuntime): number {
 }
 
 const IDLE_LIMIT_MS = 120_000;
+
+/** Off by default. LUBIAN_LLM_GPU=auto lets node-llama-cpp put as many layers as fit on a GPU it can use, and falls back to the CPU otherwise. */
+function wantGpu(): boolean {
+  return (process.env.LUBIAN_LLM_GPU || "").toLowerCase() === "auto";
+}
 
 type LlamaModel = {
   createContext: (options: Record<string, unknown>) => Promise<LlamaContext>;
@@ -690,10 +695,10 @@ export async function rewriteLine(options: {
   const LlamaChatSession = llamaModule.LlamaChatSession as unknown as new (options: Record<string, unknown>) => Session;
   const LlamaLogLevel = llamaModule.LlamaLogLevel;
   if (!getLlama || !LlamaChatSession) throw new Error("本地文稿模型运行时没有装好。");
-  const llama = (await getLlama({ gpu: false, logLevel: LlamaLogLevel?.error })) as unknown as LlamaRuntime;
+  const llama = (await getLlama({ gpu: wantGpu() ? "auto" : false, logLevel: LlamaLogLevel?.error })) as unknown as LlamaRuntime;
   let model: LlamaModel | null = null;
   try {
-    model = await llama.loadModel({ modelPath: options.modelPath, gpuLayers: 0 });
+    model = await llama.loadModel({ modelPath: options.modelPath, gpuLayers: wantGpu() ? "auto" : 0 });
     return await finish((systemPromptText, userText, schema, maxTokens) =>
       localComplete(llama, model as LlamaModel, LlamaChatSession, systemPromptText, userText, schema, maxTokens),
     );
@@ -780,10 +785,10 @@ export async function writeScript(options: {
   const LlamaLogLevel = llamaModule.LlamaLogLevel;
   if (!getLlama || !LlamaChatSession) throw new Error("本地文稿模型运行时没有装好。");
   options.onProgress({ detail: "正在把文稿模型请到桌边…", progress: 0.16 });
-  const llama = (await getLlama({ gpu: false, logLevel: LlamaLogLevel?.error })) as unknown as LlamaRuntime;
+  const llama = (await getLlama({ gpu: wantGpu() ? "auto" : false, logLevel: LlamaLogLevel?.error })) as unknown as LlamaRuntime;
   let model: LlamaModel | null = null;
   try {
-    model = await llama.loadModel({ modelPath: options.modelPath, gpuLayers: 0 });
+    model = await llama.loadModel({ modelPath: options.modelPath, gpuLayers: wantGpu() ? "auto" : 0 });
     const complete: Completer = (system, user, schema, maxTokens, onText) =>
       localComplete(llama, model as LlamaModel, LlamaChatSession, system, user, schema, maxTokens, onText);
     if (usesChapters(options.minutes)) {
