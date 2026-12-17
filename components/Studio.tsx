@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { chapterTicks } from "@/lib/chapters";
+import { toShowNotes, toSrt, toVtt } from "@/lib/notes";
 import { CAST, CAST_PRESETS, DEFAULT_VOICE, SCRIPT_ENGINE, SCRIPT_LABEL, VOICE_HONEST, VOICE_PRESETS, emptyEngine, resolveCast, voiceLabel } from "@/lib/cast";
 import { PLANS, shortRatio } from "@/lib/plan";
 import { estimateSpeechSeconds } from "@/lib/speech";
@@ -11,6 +12,17 @@ import type { EngineConfig, JobView, Minutes, SeatCount, SpeakerId, ViewTurn } f
 
 const STAGES = ["准备", "对谈", "改稿", "出声", "完成"];
 const SEATS: SeatCount[] = [2, 3, 4, 5, 6];
+const TONES = [
+  { id: "chat", label: "闲聊" },
+  { id: "debate", label: "辩论" },
+  { id: "interview", label: "访谈" },
+  { id: "teach", label: "讲解" },
+] as const;
+const OUTPUTS = [
+  { id: "auto", label: "随文章" },
+  { id: "zh", label: "中文" },
+  { id: "en", label: "英文" },
+] as const;
 const RATES = [0.75, 1, 1.25, 1.5, 2];
 const STORAGE_KEY = "lubian-engine";
 const CAST_KEY = "lubian-cast";
@@ -125,6 +137,8 @@ export default function Studio() {
   const articleRef = useRef<HTMLTextAreaElement>(null);
   const [speakers, setSpeakers] = useState<SeatCount>(2);
   const [minutes, setMinutes] = useState<Minutes>(1);
+  const [tone, setTone] = useState<(typeof TONES)[number]["id"]>("chat");
+  const [output, setOutput] = useState<(typeof OUTPUTS)[number]["id"]>("auto");
   const [minuteDraft, setMinuteDraft] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState<SpeakerId | null>(null);
   const previewAudio = useRef<HTMLAudioElement | null>(null);
@@ -205,11 +219,13 @@ export default function Studio() {
     setChoices(loadChoices());
     setHost(window.localStorage.getItem(HOST_KEY) === "1");
     try {
-      const saved = JSON.parse(window.localStorage.getItem(PREF_KEY) || "") as { speakers?: unknown; minutes?: unknown };
+      const saved = JSON.parse(window.localStorage.getItem(PREF_KEY) || "") as { speakers?: unknown; minutes?: unknown; tone?: unknown; output?: unknown };
       const seats = Number(saved.speakers);
       const length = Math.round(Number(saved.minutes));
       if (seats >= 2 && seats <= 6) setSpeakers(seats as SeatCount);
       if (length >= 1 && length <= 45) setMinutes(length);
+      if (TONES.some((item) => item.id === saved.tone)) setTone(saved.tone as (typeof TONES)[number]["id"]);
+      if (OUTPUTS.some((item) => item.id === saved.output)) setOutput(saved.output as (typeof OUTPUTS)[number]["id"]);
     } catch {
       // Keep the default two people and one minute.
     }
@@ -223,8 +239,8 @@ export default function Studio() {
       prefsReady.current = true;
       return;
     }
-    window.localStorage.setItem(PREF_KEY, JSON.stringify({ speakers, minutes }));
-  }, [speakers, minutes]);
+    window.localStorage.setItem(PREF_KEY, JSON.stringify({ speakers, minutes, tone, output }));
+  }, [speakers, minutes, tone, output]);
 
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("job");
@@ -527,7 +543,7 @@ export default function Studio() {
       const response = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ article, speakers, minutes, engine, host, cast: choices.slice(0, speakers) }),
+        body: JSON.stringify({ article, speakers, minutes, engine, host, tone, output, cast: choices.slice(0, speakers) }),
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string; job?: JobView };
       if (!response.ok || !data.job) {
@@ -658,18 +674,48 @@ export default function Studio() {
     setPlaying(false);
   }
 
-  function downloadTranscript() {
-    const turns = activeTurns;
-    if (!turns.length) return;
-    const title = (browsing && library ? library.title : job?.title) || "炉边";
-    const body = [`# ${title}`, "", ...turns.map((turn) => `**${turn.name}** ${turn.text}`)].join("\n");
-    const blob = new Blob([body], { type: "text/markdown;charset=utf-8" });
+  function downloadText(filename: string, body: string, type: string) {
+    const blob = new Blob([body], { type });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${title.replace(/[\\/:*?"<>|]/g, "").slice(0, 40) || "炉边"}.md`;
+    link.download = filename;
     link.click();
     URL.revokeObjectURL(url);
+  }
+
+  function episodeTitle() {
+    return ((browsing && library ? library.title : job?.title) || "炉边").replace(/[\\/:*?"<>|]/g, "").slice(0, 40) || "炉边";
+  }
+
+  function downloadTranscript() {
+    const turns = activeTurns;
+    if (!turns.length) return;
+    const title = episodeTitle();
+    const body = [`# ${title}`, "", ...turns.map((turn) => `**${turn.name}** ${turn.text}`)].join("\n");
+    downloadText(`${title}.md`, body, "text/markdown;charset=utf-8");
+  }
+
+  function downloadNotes() {
+    if (!activeTurns.length) return;
+    const title = episodeTitle();
+    downloadText(
+      `${title}-节目单.md`,
+      toShowNotes({
+        title,
+        turns: activeTurns,
+        ticks: chapterList,
+        minutes: (browsing && library ? library.minutes : job?.minutes) || minutes,
+      }),
+      "text/markdown;charset=utf-8",
+    );
+  }
+
+  function downloadCaptions(kind: "vtt" | "srt") {
+    if (!activeTurns.length) return;
+    const title = episodeTitle();
+    if (kind === "vtt") downloadText(`${title}.vtt`, toVtt(activeTurns), "text/vtt;charset=utf-8");
+    else downloadText(`${title}.srt`, toSrt(activeTurns), "application/x-subrip;charset=utf-8");
   }
 
   function downloadAudio() {
@@ -903,6 +949,38 @@ export default function Studio() {
               />
               分钟
             </label>
+            <p className="choice-label">怎么谈</p>
+            <div className="seats tones" role="radiogroup" aria-label="对谈语气">
+              {TONES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={tone === item.id}
+                  className={tone === item.id ? "seat on" : "seat"}
+                  onClick={() => setTone(item.id)}
+                  disabled={running}
+                >
+                  <strong>{item.label}</strong>
+                </button>
+              ))}
+            </div>
+            <p className="choice-label">用哪种语言说</p>
+            <div className="seats langs" role="radiogroup" aria-label="对谈语言">
+              {OUTPUTS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={output === item.id}
+                  className={output === item.id ? "seat on" : "seat"}
+                  onClick={() => setOutput(item.id)}
+                  disabled={running}
+                >
+                  <strong>{item.label}</strong>
+                </button>
+              ))}
+            </div>
             {minutes >= 12 ? (
               <p className="field-note">
                 {minutes} 分钟会先列提纲，再一段一段写。某一段失败会重试一次。计划写完仍然偏短，还会再补几段，直到接近目标。写完可以改稿，再合成声音。不到目标九成会在这一页说明，不会用静音凑时长。
@@ -1254,6 +1332,12 @@ export default function Studio() {
                 <button type="button" className="texty" onClick={downloadTranscript}>
                   下载文稿
                 </button>
+                <button type="button" className="texty" onClick={downloadNotes}>
+                  节目单
+                </button>
+                <button type="button" className="texty" onClick={() => downloadCaptions("vtt")}>
+                  字幕
+                </button>
               </div>
             ) : (
               <div className="actions">
@@ -1263,9 +1347,20 @@ export default function Studio() {
                   </button>
                 ) : null}
                 {activeTurns.length ? (
+                  <>
                   <button type="button" className="texty" onClick={downloadTranscript}>
                     下载文稿
                   </button>
+                  <button type="button" className="texty" onClick={downloadNotes}>
+                    节目单
+                  </button>
+                  <button type="button" className="texty" onClick={() => downloadCaptions("vtt")}>
+                    字幕
+                  </button>
+                  <button type="button" className="texty" onClick={() => downloadCaptions("srt")}>
+                    SRT
+                  </button>
+                  </>
                 ) : null}
               </div>
             )}

@@ -21,9 +21,9 @@ export async function POST(request: Request) {
   if (length > 500_000) {
     return Response.json({ error: "文稿太大了。" }, { status: 413 });
   }
-  let body: { article?: unknown; speakers?: unknown; minutes?: unknown; engine?: unknown; cast?: unknown; host?: unknown };
+  let body: { article?: unknown; speakers?: unknown; minutes?: unknown; engine?: unknown; cast?: unknown; host?: unknown; tone?: unknown; output?: unknown };
   try {
-    body = (await request.json()) as { article?: unknown; speakers?: unknown; minutes?: unknown; engine?: unknown; cast?: unknown; host?: unknown };
+    body = (await request.json()) as { article?: unknown; speakers?: unknown; minutes?: unknown; engine?: unknown; cast?: unknown; host?: unknown; tone?: unknown; output?: unknown };
   } catch {
     return Response.json({ error: "没有读到文稿。" }, { status: 400 });
   }
@@ -44,7 +44,9 @@ export async function POST(request: Request) {
   if (isBusy()) {
     return Response.json({ error: "这一桌还在谈。等这一集结束，再开始下一集。" }, { status: 429 });
   }
-  const started = startJob(article, speakers, minutes, engine, resolveCast(speakers, body.cast), body.host === true);
+  const tone = body.tone === "debate" || body.tone === "interview" || body.tone === "teach" || body.tone === "chat" ? body.tone : "chat";
+  const output = body.output === "zh" || body.output === "en" ? body.output : "auto";
+  const started = startJob(article, speakers, minutes, engine, resolveCast(speakers, body.cast), body.host === true, tone, output);
   if (started.error || !started.job) {
     return Response.json({ error: started.error || "这一桌还在谈。" }, { status: 429 });
   }

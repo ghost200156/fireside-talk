@@ -22,6 +22,8 @@ type Job = {
   engine: EngineConfig;
   cast: CastMember[];
   host: boolean;
+  tone: string;
+  output: "auto" | Lang;
   script: ScriptTurn[];
   title: string;
   language: Lang;
@@ -142,7 +144,7 @@ async function sweep() {
 async function run(job: Job) {
   const started = Date.now();
   const article = cleanArticle(job.article);
-  const language = detectLanguage(article);
+  const language = job.output === "zh" || job.output === "en" ? job.output : detectLanguage(article);
   const voiceKind =
     job.engine.voice.provider === "openai" ? "none" : job.engine.voice.provider === "zipvoice" ? "zipvoice" : "kokoro";
   patch(job, { language, engineVoice: voiceLabel(language, job.engine.voice.provider) });
@@ -170,6 +172,8 @@ async function run(job: Job) {
       speakers: job.speakers,
       cast: job.cast,
       host: job.host,
+      language,
+      tone: job.tone,
       minutes: job.minutes,
       engine: job.engine,
       onProgress: (progress) => {
@@ -365,7 +369,16 @@ export function rewriteJob(id: string, index: number, rawTurns: unknown): { job?
   return { job };
 }
 
-export function startJob(article: string, speakers: SeatCount, minutes: Minutes, engine: EngineConfig, cast: CastMember[], host = false): { job: Job; error?: string } {
+export function startJob(
+  article: string,
+  speakers: SeatCount,
+  minutes: Minutes,
+  engine: EngineConfig,
+  cast: CastMember[],
+  host = false,
+  tone = "chat",
+  output: "auto" | Lang = "auto",
+): { job: Job; error?: string } {
   if (store.active) {
     return { job: [...store.jobs.values()].find((item) => item.status === "running") as Job, error: "这一桌还在谈。等这一集结束，再开始下一集。" };
   }
@@ -382,6 +395,8 @@ export function startJob(article: string, speakers: SeatCount, minutes: Minutes,
     engine,
     cast,
     host,
+    tone,
+    output,
     script: [],
     title: "",
     language,

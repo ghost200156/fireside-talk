@@ -212,6 +212,9 @@ h1 {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
+.tones { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.langs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
 .seat {
   flex: 1;
   text-align: left;
@@ -942,6 +945,7 @@ h1 {
   .transport, .line-tools, .tickets { width: 100%; }
   .stages { gap: 8px 12px; }
   .lengths { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rates { width: 100%; gap: 4px; }
   .rates button { min-width: 0; flex: 1 1 0; padding: 8px 0; }
   .ticket { min-width: 0; flex: 1 1 160px; }
