@@ -7,7 +7,7 @@ import { member, scriptLabel, voiceLabel, voiceNote } from "./cast";
 import { chapterTicks } from "./chapters";
 import { ggufPath, prepareModels } from "./models";
 import { overrun, shortfall } from "./plan";
-import { rewriteLine, writeScript } from "./script";
+import { rewriteLine, writeScript, type LongState } from "./script";
 import { cleanArticle, detectLanguage } from "./text";
 import { releaseVoices, synthesizeDialogue, writeEpisode } from "./tts";
 import type { CastMember, ChapterMark, EngineConfig, JobView, Lang, Minutes, Pause, SeatCount, SpeakerId, ViewTurn } from "./types";
@@ -43,6 +43,8 @@ type Job = {
   article: string;
   createdAt: number;
   resumed?: Array<"speak" | "write">;
+  /** Finished stretches of a chaptered script that is still being written. Cleared once the draft is ready. */
+  long?: LongState;
 };
 
 type Store = { jobs: Map<string, Job>; active: boolean; restored: boolean; timers: Map<string, ReturnType<typeof setTimeout>> };
@@ -192,14 +194,16 @@ export function recoverJob(job: Job): Job {
 type Resume = { id: string; kind: "speak" | "write"; at: number };
 
 /** What an interrupted job can safely do again by itself. Jobs that used your own API keys cannot: keys are never saved. */
-export function resumeKind(saved: Pick<Job, "status" | "stage" | "script" | "minutes" | "article" | "engine" | "resumed">): Resume["kind"] | null {
+export function resumeKind(saved: Pick<Job, "status" | "stage" | "script" | "minutes" | "article" | "engine" | "resumed" | "long">): Resume["kind"] | null {
   if (saved.status !== "running" && saved.status !== "queued") return null;
   const done = saved.resumed ?? [];
   const ownVoice = saved.engine?.voice?.provider === "openai";
   const ownScript = saved.engine?.script?.provider === "openai";
   // Each step is retried by itself at most once, so a job that keeps crashing the server cannot loop.
   if (saved.script?.length) return saved.stage === "出声" && !ownVoice && !done.includes("speak") ? "speak" : null;
-  if (saved.minutes < 12 && saved.article && !ownScript && !ownVoice && !done.includes("write")) return "write";
+  // A chaptered script carries on from its last finished stretch; a short one is simply written again.
+  const carryOn = Boolean(saved.long && saved.long.outline?.length >= 4);
+  if ((saved.minutes < 12 || carryOn) && saved.article && !ownScript && !ownVoice && !done.includes("write")) return "write";
   return null;
 }
 
@@ -217,18 +221,21 @@ function resume(item: Resume) {
     console.log(`[lubian] resumed speaking id=${job.id}`);
     return;
   }
-  if (job.status !== "error") return;
+  const carry = job.long && job.long.outline.length >= 4 ? job.long : null;
+  // A chaptered job with finished stretches was turned into a partial draft by recoverJob; it is picked up again here.
+  if (job.status !== "error" && !(carry && job.status === "draft")) return;
+  const done = carry ? carry.part : 0;
   Object.assign(job, {
     status: "queued",
     stage: "准备",
-    detail: "服务重启过。正在用同样的设置从头写这一集…",
+    detail: carry && done > 0 ? `服务重启过。前 ${done} 段已经写好，正在从第 ${done + 1} 段接着写…` : "服务重启过。正在用同样的设置从头写这一集…",
     progress: 0.02,
     error: "",
     warning: "",
     script: [],
-    turns: [],
+    turns: carry ? previewTurns(carry.turns, job.cast) : [],
     chapters: [],
-    title: "",
+    title: carry?.title ?? "",
   });
   store.active = true;
   saveNow(job);
@@ -415,6 +422,11 @@ async function run(job: Job) {
       tone: job.tone,
       minutes: job.minutes,
       engine: job.engine,
+      resume: job.long,
+      onState: (state) => {
+        job.long = state;
+        saveNow(job);
+      },
       onProgress: (progress) => {
         patch(job, {
           stage: "对谈",
@@ -427,6 +439,7 @@ async function run(job: Job) {
         });
       },
     });
+    job.long = undefined;
     patch(job, {
       title: script.title,
       language: script.language,

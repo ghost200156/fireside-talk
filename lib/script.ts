@@ -18,6 +18,15 @@ import {
 } from "./text";
 import type { CastMember, ChapterMark, EngineConfig, Lang, Minutes, ScriptTurn, SeatCount } from "./types";
 
+/** What a chaptered script has finished so far, saved after each stretch so a restart can carry on from there. */
+export type LongState = {
+  title: string;
+  outline: string[];
+  turns: ScriptTurn[];
+  marks: ChapterMark[];
+  part: number;
+};
+
 type Progress = {
   detail: string;
   progress: number;
@@ -461,8 +470,11 @@ async function writeLong(options: {
   tone?: string;
   complete: Completer;
   onProgress: (progress: Progress) => void;
+  resume?: LongState;
+  onState?: (state: LongState) => void;
 }): Promise<{ title: string; turns: ScriptTurn[]; warning: string; note: string; language: Lang; chapters: ChapterMark[] }> {
   const budget = chapterBudget(options.minutes);
+  const resumeFrom = options.resume && options.resume.outline.length >= 4 ? options.resume : null;
   const deadline = Date.now() + budget.deadlineMs;
   const shape = chapterPlan(options.minutes);
   const partPlan: DurationPlan = {
@@ -480,9 +492,9 @@ async function writeLong(options: {
     detail: `${options.minutes} 分钟一次写不完，先列提纲，再分成约 ${budget.parts} 段。`,
     progress: 0.18,
   });
-  let title = titleFromArticle(options.article, options.language);
-  let chapters: string[] = [];
-  try {
+  let title = resumeFrom?.title || titleFromArticle(options.article, options.language);
+  let chapters: string[] = resumeFrom ? [...resumeFrom.outline] : [];
+  if (!resumeFrom) try {
     const raw = await options.complete(
       options.language === "zh"
         ? `你把一篇文章拆成一场约 ${options.minutes} 分钟对谈的提纲。给出 ${Math.min(8, budget.parts)} 个不会互相重复的争论点，后一个不能是前一个换种说法。每点一句，不超过 28 个字。只输出 JSON。`
@@ -506,12 +518,20 @@ async function writeLong(options: {
     chapters = [];
   }
   if (chapters.length < 4) chapters = fallbackChapters(options.article);
-  const turns: ScriptTurn[] = [];
-  const marks: ChapterMark[] = [];
+  const turns: ScriptTurn[] = resumeFrom ? [...resumeFrom.turns] : [];
+  const marks: ChapterMark[] = resumeFrom ? [...resumeFrom.marks] : [];
   const notes: string[] = [`这场 ${options.minutes} 分钟是分段写成的，声音再接成一集。`];
+  const firstPart = resumeFrom ? Math.max(0, resumeFrom.part) : 0;
+  if (resumeFrom && firstPart > 0) {
+    notes.push(`中途服务重启过，前 ${firstPart} 段是重启前写好的，从第 ${firstPart + 1} 段接着写。`);
+    options.onProgress({ detail: `前 ${firstPart} 段已经写好，从第 ${firstPart + 1} 段接着写…`, progress: Math.min(0.46, 0.2 + firstPart * 0.03), title, turns });
+  }
+  const remember = (part: number) =>
+    options.onState?.({ title, outline: [...chapters], turns: [...turns], marks: [...marks], part });
+  remember(firstPart);
   let stoppedEarly = false;
   const stretchCap = Math.min(16, budget.parts + 4);
-  for (let part = 0; part < stretchCap; part += 1) {
+  for (let part = firstPart; part < stretchCap; part += 1) {
     const spoken = estimateSpeechSeconds(turns, options.language);
     if (!keepWriting(part, budget.parts, spoken, budget.stopAt, Date.now(), deadline)) {
       if (Date.now() > deadline && part > 0) {
@@ -629,11 +649,13 @@ async function writeLong(options: {
     }
     if (piece.length < 4) {
       notes.push(`第 ${part + 1} 段没有写成一场对话。`);
+      remember(part + 1);
       if (turns.length >= 24) break;
       continue;
     }
     marks.push({ label: aim.replace(/\s+/g, " ").trim().slice(0, 22), turn: turns.length });
     turns.push(...piece);
+    remember(part + 1);
     const estimate = estimateSpeechSeconds(turns, options.language);
     options.onProgress({
       detail: `第 ${slot} 段写好了。按语速大约 ${Math.max(1, Math.round(estimate / 60))} 分钟，目标 ${options.minutes} 分钟。`,
@@ -742,6 +764,8 @@ export async function writeScript(options: {
   tone?: string;
   engine: EngineConfig;
   onProgress: (progress: Progress) => void;
+  resume?: LongState;
+  onState?: (state: LongState) => void;
 }): Promise<{ title: string; turns: ScriptTurn[]; warning: string; note: string; language: Lang; chapters: ChapterMark[] }> {
   const language = options.language || detectLanguage(options.article);
   const plan = planFor(options.minutes);
@@ -760,6 +784,8 @@ export async function writeScript(options: {
         article: options.article,
         complete,
         onProgress: options.onProgress,
+        resume: options.resume,
+        onState: options.onState,
       });
     }
     const gathered = await gatherPoints(
@@ -815,6 +841,8 @@ export async function writeScript(options: {
         article: options.article,
         complete,
         onProgress: options.onProgress,
+        resume: options.resume,
+        onState: options.onState,
       });
     }
     const gathered = await gatherPoints(
