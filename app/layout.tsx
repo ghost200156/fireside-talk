@@ -1,20 +1,33 @@
 import type { Metadata, Viewport } from "next";
-import { Noto_Sans_SC, Noto_Serif_SC } from "next/font/google";
-import "./globals.css";
+import localFont from "next/font/local";
 
-const serif = Noto_Serif_SC({
-  weight: ["600", "700"],
-  subsets: ["latin"],
+// Self-hosted Noto Sans/Serif SC (OFL), each weight merged into one file and subset to the GB2312 characters
+// plus Latin and punctuation. Google's version ships ~100 unicode-range slices per weight (500+ @font-face rules),
+// and matching those made the first layout slow on a throttled phone. Rare characters fall back to the system font.
+const serif = localFont({
+  src: [
+    { path: "./fonts/serif-600.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/serif-700.woff2", weight: "700", style: "normal" },
+  ],
   variable: "--font-serif",
   display: "swap",
+  preload: false,
+  adjustFontFallback: "Times New Roman",
 });
 
-const sans = Noto_Sans_SC({
-  weight: ["400", "500", "700"],
-  subsets: ["latin"],
+const sans = localFont({
+  src: [
+    { path: "./fonts/sans-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/sans-500.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/sans-700.woff2", weight: "700", style: "normal" },
+  ],
   variable: "--font-sans",
   display: "swap",
+  preload: false,
+  adjustFontFallback: "Arial",
 });
+
+import "./globals.css";
 
 export const metadata: Metadata = {
   title: "炉边 — 把文章谈成一集播客",
