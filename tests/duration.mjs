@@ -1,5 +1,5 @@
 import { previewVoice } from "../lib/cast.ts";
-import { chapterBudget, keepWriting, parseMinutes, planFor, shortfall, usesChapters } from "../lib/plan.ts";
+import { chapterBudget, chapterPlan, keepWriting, parseMinutes, planFor, shortfall, usesChapters } from "../lib/plan.ts";
 import { deliveryPace, estimateSpeechSeconds } from "../lib/speech.ts";
 import { articleTitle, normalizeTurns, sameOpening, tidyLine, windowExcerpt } from "../lib/text.ts";
 
@@ -22,6 +22,11 @@ check(!keepWriting(3, halfHour.parts, halfHour.stopAt, halfHour.stopAt, 0, 1000)
 check(keepWriting(halfHour.parts, halfHour.parts, 20 * 60, halfHour.stopAt, 0, 1000), "a short half hour may add a stretch");
 check(!keepWriting(16, halfHour.parts, 20 * 60, halfHour.stopAt, 0, 1000), "extra stretches stop at sixteen");
 check(!keepWriting(halfHour.parts, halfHour.parts, 20 * 60, halfHour.stopAt, 1000, 1000), "a deadline blocks another stretch");
+check(halfHour.deadlineMs >= 95 * 60 * 1000, "a half hour has time to write the extra stretches");
+check(halfHour.deadlineMs < 120 * 60 * 1000, "a half hour does not wait forever");
+check(chapterBudget(15).deadlineMs < halfHour.deadlineMs, "a shorter episode gets less writing time");
+check(chapterPlan(30).minTurns >= 16 && chapterPlan(30).maxTurns >= 22, "a half-hour stretch can hold the character budget");
+check(chapterPlan(15).maxTurns < chapterPlan(30).maxTurns, "a 15 minute stretch is smaller");
 
 const quarter = chapterBudget(15);
 check(quarter.parts >= 4 && quarter.parts < halfHour.parts, "15 minutes uses fewer stretches");

@@ -1,5 +1,5 @@
 import { castFor, member } from "./cast";
-import { chapterBudget, keepWriting, planFor, usesChapters, type DurationPlan } from "./plan";
+import { chapterBudget, chapterPlan, keepWriting, planFor, usesChapters, type DurationPlan } from "./plan";
 import { estimateSpeechSeconds } from "./speech";
 import { remoteComplete } from "./remote";
 import {
@@ -402,12 +402,13 @@ async function writeLong(options: {
 }): Promise<{ title: string; turns: ScriptTurn[]; warning: string; note: string; language: Lang }> {
   const budget = chapterBudget(options.minutes);
   const deadline = Date.now() + budget.deadlineMs;
+  const shape = chapterPlan(options.minutes);
   const partPlan: DurationPlan = {
     minutes: options.minutes,
     label: `${options.minutes} 分钟`,
-    minTurns: options.minutes >= 24 ? 10 : 8,
-    maxTurns: options.minutes >= 24 ? 14 : 12,
-    maxTokens: options.minutes >= 24 ? 2000 : 1600,
+    minTurns: shape.minTurns,
+    maxTurns: shape.maxTurns,
+    maxTokens: shape.maxTokens,
     line: "long",
   };
   const stretch = options.language === "zh" ? (options.minutes >= 24 ? [860, 1200] : [520, 820]) : [200, 320];

@@ -17,7 +17,7 @@ export const PLANS: DurationPlan[] = [
   { minutes: 5, label: "5 分钟", minTurns: 20, maxTurns: 26, maxTokens: 2400, line: "mid" },
   { minutes: 8, label: "8 分钟", minTurns: 28, maxTurns: 36, maxTokens: 3200, line: "long" },
   { minutes: 15, label: "15 分钟", minTurns: 8, maxTurns: 12, maxTokens: 1600, line: "long" },
-  { minutes: 30, label: "30 分钟", minTurns: 10, maxTurns: 14, maxTokens: 2000, line: "long" },
+  { minutes: 30, label: "30 分钟", minTurns: 16, maxTurns: 24, maxTokens: 2800, line: "long" },
 ];
 
 export function usesChapters(minutes: number): boolean {
@@ -37,14 +37,22 @@ export function keepWriting(
   return part < Math.min(16, parts + 4);
 }
 
+export function chapterPlan(minutes: number): Pick<DurationPlan, "minTurns" | "maxTurns" | "maxTokens"> {
+  if (minutes >= 24) return { minTurns: 16, maxTurns: 24, maxTokens: 2800 };
+  return { minTurns: 8, maxTurns: 12, maxTokens: 1600 };
+}
+
 export function chapterBudget(minutes: number) {
   const parts = Math.min(14, Math.max(4, Math.ceil(minutes / 2.4)));
+  // On this 4-core CPU a 30-minute script used 13 stretches and about 69 minutes,
+  // then a 65-minute clock stopped it at an estimated 1490 seconds (162 turns).
+  // Stretches stayed short because each one could hold only 14 lines.
   return {
     parts,
     stopAt: minutes * 60,
     closeAt: minutes * 60 * 0.88,
     warnBelow: minutes * 60 * 0.9,
-    deadlineMs: Math.min(75, 14 + minutes * 1.7) * 60 * 1000,
+    deadlineMs: Math.min(110, 24 + minutes * 2.8) * 60 * 1000,
   };
 }
 
