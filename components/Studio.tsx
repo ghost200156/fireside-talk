@@ -7,6 +7,7 @@ import { CAST, CAST_PRESETS, DEFAULT_VOICE, SCRIPT_ENGINE, SCRIPT_LABEL, VOICE_H
 import { PLANS, shortRatio } from "@/lib/plan";
 import { estimateSpeechSeconds } from "@/lib/speech";
 import { SAMPLES } from "@/lib/samples";
+import { drawCard } from "@/lib/card";
 import { SHELF_LIMIT, forgetEpisode, listEpisodes, loadAudio, saveEpisode, type ShelfMeta } from "@/lib/shelf";
 import type { EngineConfig, JobView, Minutes, SeatCount, SpeakerId, ViewTurn } from "@/lib/types";
 
@@ -176,6 +177,7 @@ export default function Studio() {
   const [host, setHost] = useState(false);
   const [shelf, setShelf] = useState<ShelfMeta[]>([]);
   const [shelfQuery, setShelfQuery] = useState("");
+  const [cardBusy, setCardBusy] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [library, setLibrary] = useState<ShelfMeta | null>(null);
   const [audioSrc, setAudioSrc] = useState("");
@@ -846,6 +848,27 @@ export default function Studio() {
     const title = episodeTitle();
     if (kind === "vtt") downloadText(`${title}.vtt`, toVtt(activeTurns), "text/vtt;charset=utf-8");
     else downloadText(`${title}.srt`, toSrt(activeTurns), "application/x-subrip;charset=utf-8");
+  }
+
+  async function downloadCard() {
+    if (!activeTurns.length) return;
+    setCardBusy(true);
+    try {
+      const style = getComputedStyle(document.documentElement);
+      const serif = `${style.getPropertyValue("--font-serif").trim() || "serif"}, "Noto Serif CJK SC", serif`;
+      const sans = `${style.getPropertyValue("--font-sans").trim() || "sans-serif"}, "Noto Sans CJK SC", sans-serif`;
+      const blob = await drawCard({ title: browsing && library ? library.title : job?.title || "", turns: activeTurns, peaks: activePeaks, duration: activeDuration, serif, sans });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${episodeTitle()}.png`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch (error) {
+      setLocalError(error instanceof Error ? error.message : "卡片没有画出来。");
+    } finally {
+      setCardBusy(false);
+    }
   }
 
   function downloadAudio() {
@@ -1610,6 +1633,11 @@ export default function Studio() {
                   <button type="button" className="texty" onClick={() => downloadCaptions("srt")}>
                     SRT
                   </button>
+                  {audioSrc ? (
+                    <button type="button" className="texty" onClick={() => void downloadCard()} disabled={cardBusy} aria-busy={cardBusy}>
+                      {cardBusy ? "正在画…" : "分享卡片"}
+                    </button>
+                  ) : null}
                   </>
                 ) : null}
               </div>
