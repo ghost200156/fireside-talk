@@ -152,13 +152,28 @@ export function normalizeTurns(raw: unknown, speakers: SeatCount): ScriptTurn[] 
   return turns.slice(0, 40);
 }
 
+const GENERIC_TITLE = /^(炉边这一集|这一集|未名|Fireside|Untitled)$/i;
+
+export function titleFromArticle(article: string, lang: Lang = "zh"): string {
+  const generic = lang === "zh" ? "炉边这一集" : "Fireside";
+  const flat = article.replace(/\s+/g, " ").trim();
+  if (flat.length < 4) return generic;
+  const sentence = flat.split(/[。！？.!?\n]/).map((part) => part.trim()).find((part) => part.length >= 4) || flat;
+  const cleaned = sentence.replace(/[《》#*"“”「」]/g, "").trim();
+  const limit = lang === "zh" ? 18 : 48;
+  const head = cleaned.split(/[，,、：:]/)[0]?.trim() || cleaned;
+  if (head.length >= 4 && head.length <= limit && cleaned.length > head.length + 1) return head;
+  if (cleaned.length <= limit) return cleaned || generic;
+  return cleaned.slice(0, limit).trim() || generic;
+}
+
 export function readTitle(raw: unknown, fallback: string): string {
   const record = raw && typeof raw === "object" ? (raw as { title?: unknown }) : {};
   const title = String(record.title ?? "")
     .replace(/[《》#*"“”]/g, "")
     .replace(/\s+/g, " ")
     .trim();
-  if (!title) return fallback;
+  if (!title || GENERIC_TITLE.test(title)) return fallback;
   return title.slice(0, 28);
 }
 

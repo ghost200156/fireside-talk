@@ -10,6 +10,7 @@ import {
   windowExcerpt,
   normalizeTurns,
   readTitle,
+  titleFromArticle,
   selectPoints,
   splitChunks,
   validateTurns,
@@ -305,7 +306,7 @@ async function produce(options: {
     );
     const parsed = parseJson(raw);
     const turns = normalizeTurns(parsed, options.speakers).slice(0, options.plan.maxTurns);
-    const title = readTitle(parsed, options.language === "zh" ? "炉边这一集" : "Fireside");
+    const title = readTitle(parsed, titleFromArticle(options.article, options.language));
     return { title, turns };
   };
 
@@ -418,7 +419,7 @@ async function writeLong(options: {
     detail: `${options.minutes} 分钟一次写不完，先列提纲，再分成约 ${budget.parts} 段。`,
     progress: 0.18,
   });
-  let title = options.language === "zh" ? "炉边这一集" : "Fireside";
+  let title = titleFromArticle(options.article, options.language);
   let chapters: string[] = [];
   try {
     const raw = await options.complete(
