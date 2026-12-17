@@ -1,4 +1,4 @@
-import { varyOpeners, validateTurns } from "../lib/text.ts";
+import { splitReactions, varyOpeners, validateTurns } from "../lib/text.ts";
 function check(c, m) { if (!c) throw new Error(m); }
 const t = (speaker, text) => ({ speaker, text, pause: "beat", barge: false });
 const en = [t("lin","So the map is about silence?"), t("zhou","Not silence. Places you do not have to buy anything."), t("lin","So a schoolyard open after dark counts too?"), t("zhou","Exactly. That is where the map lives, no sales at all."), t("lin","So a river path that turns into a cafe is off it?"), t("zhou","Exactly. The shift to commerce cuts it off for good.")];
@@ -13,4 +13,15 @@ const qa = Array.from({ length: 12 }, (_, i) => t(i % 2 ? "zhou" : "lin", i % 3 
 qa.push(t("lin","Hold on."), t("zhou","Fair."));
 check(validateTurns(qa, 2, "en") === "pingpong", "a Q&A ping-pong is caught: " + validateTurns(qa, 2, "en"));
 check(validateTurns(qa, 2, "en", "interview") !== "pingpong", "an interview may be led by questions");
+{
+  const lines = [t("lin","What if a city's quiet spots are its most honest places?"), t("zhou","Not quite. A library entrance is passive, but it is still a place people visit."), t("lin","Hold on—what if the silence is just empty space?"), t("zhou","Right. Short."), t("lin","对。可是图书馆门口那块台阶，其实一直有人坐着看书。")];
+  const split = splitReactions(lines);
+  check(split.length === 8, "three reactions become their own beats: " + split.length);
+  check(split[1].text === "Not quite." && split[1].speaker === "zhou" && split[1].pause === "tight", "reaction kept by its speaker");
+  check(split[2].text.startsWith("A library"), "rest follows");
+  check(split[3].text === "Hold on." && split[4].text.startsWith("What if"), "a dash cut-off becomes a reaction");
+  check(split[5].text === "Right. Short.", "a short line is left whole");
+  check(split[6].text === "对。" && split[7].text.startsWith("可是"), "Chinese reaction split");
+  check(splitReactions([lines[1]])[0] === lines[1], "the opening line is never split");
+}
 console.log("text checks ok");

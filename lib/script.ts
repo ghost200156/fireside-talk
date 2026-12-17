@@ -367,7 +367,7 @@ async function produce(options: {
       },
     );
     const parsed = parseJson(raw);
-    const turns = normalizeTurns(parsed, options.speakers).slice(0, options.plan.maxTurns);
+    const turns = normalizeTurns(parsed, options.speakers, options.plan.maxTurns);
     const title = readTitle(parsed, titleFromArticle(options.article, options.language));
     return { title, turns };
   };
@@ -616,9 +616,8 @@ async function writeLong(options: {
       );
       const parsed = parseJson(raw);
       const seen = new Set(turns.map((turn) => turn.text));
-      return normalizeTurns(parsed, options.speakers)
-        .filter((turn) => !seen.has(turn.text) && !turns.some((previous) => sameOpening(previous.text, turn.text)))
-        .slice(0, partPlan.maxTurns);
+      return normalizeTurns(parsed, options.speakers, partPlan.maxTurns)
+        .filter((turn) => !seen.has(turn.text) && !turns.some((previous) => sameOpening(previous.text, turn.text)));
     };
     let piece: ScriptTurn[] = [];
     try {

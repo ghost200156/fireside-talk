@@ -148,7 +148,34 @@ export function varyOpeners(turns: ScriptTurn[]): ScriptTurn[] {
   });
 }
 
-export function normalizeTurns(raw: unknown, speakers: SeatCount): ScriptTurn[] {
+const EN_REACTION = /^((?:right|exactly|not quite|hold on|wait|fair|true|sure|maybe|no|yes|okay|hmm|well|really)[.!?]|(?:hold on|wait|no|hmm)\s*[—–])\s*(?=\S)/i;
+const ZH_REACTION = /^((?:对|不对|等等|没错|嗯|是吗|可能吧|未必|好|行)[。！？!?]|(?:等等|不对)——)(?=\S)/;
+
+/**
+ * A reaction folded into the front of a long line ("Not quite. A library entrance…") is said as its own short turn,
+ * so the reply has a beat before the argument. At most a few per script, so it does not get choppy.
+ */
+export function splitReactions(turns: ScriptTurn[], limit = 3): ScriptTurn[] {
+  const out: ScriptTurn[] = [];
+  let made = 0;
+  for (const turn of turns) {
+    const zh = /[\u4e00-\u9fff]/.test(turn.text);
+    const match = made < limit && out.length > 0 ? turn.text.match(zh ? ZH_REACTION : EN_REACTION) : null;
+    const rest = match ? turn.text.slice(match[0].length).trim() : "";
+    const restLong = zh ? rest.length >= 12 : rest.split(/\s+/).length >= 6;
+    if (match && restLong) {
+      const reaction = match[1].replace(/\s*[—–]+$/, zh ? "。" : ".").replace(/——$/, "。");
+      out.push({ speaker: turn.speaker, text: reaction, pause: "tight", barge: false });
+      out.push({ ...turn, text: zh ? rest : rest.charAt(0).toUpperCase() + rest.slice(1) });
+      made += 1;
+    } else {
+      out.push(turn);
+    }
+  }
+  return out;
+}
+
+export function normalizeTurns(raw: unknown, speakers: SeatCount, cap = 40): ScriptTurn[] {
   const record = raw && typeof raw === "object" ? (raw as { turns?: unknown; title?: unknown }) : {};
   const list = Array.isArray(record.turns) ? record.turns : Array.isArray(raw) ? raw : [];
   const allowed = new Set(SPEAKERS.slice(0, speakers));
@@ -174,7 +201,8 @@ export function normalizeTurns(raw: unknown, speakers: SeatCount): ScriptTurn[] 
     const barge = (Boolean(row.barge) || shortReaction) && text.length <= 16 && turns.length > 0;
     turns.push({ speaker, text, pause, barge });
   }
-  return varyOpeners(turns.slice(0, 40));
+  // The cap applies to what the model wrote; split-off reactions come on top so the closing lines are never cut.
+  return splitReactions(varyOpeners(turns.slice(0, cap)));
 }
 
 const GENERIC_TITLE = /^(炉边这一集|这一集|未名|Fireside|Untitled)$/i;
