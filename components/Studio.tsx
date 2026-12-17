@@ -221,6 +221,7 @@ export default function Studio() {
   const draftEstimate = draft ? estimateSpeechSeconds(listTurns, job?.language || "zh") : 0;
   const draftShort =
     draft && job ? draftEstimate < job.minutes * 60 * shortRatio(job.minutes) : false;
+  const draftLong = draft && job && job.minutes < 12 ? draftEstimate > job.minutes * 60 * 1.35 + 5 : false;
   const current = turnIndex >= 0 ? job?.turns[turnIndex] : undefined;
   const liveId = playing || running ? current?.speaker : undefined;
   progressRef.current = job?.progress ?? 0;
@@ -1289,9 +1290,10 @@ export default function Studio() {
                 {job?.note ? <p className="note">{job.note}</p> : null}
                 {shownWarning ? <p className="warning" role="status">{shownWarning}</p> : null}
                 {draft ? (
-                  <p className={draftShort ? "warning" : "note"}>
+                  <p className={draftShort || draftLong ? "warning" : "note"}>
                     按字数大约 {fmt(draftEstimate)}，目标 {job?.minutes} 分钟。出声后会改成真实时长。
                     {draftShort ? " 现在还偏短。可以重写整场。炉边不会用静音把时长补满。" : ""}
+                    {draftLong ? " 现在偏长。可以删掉几句，或者重写整场。" : ""}
                   </p>
                 ) : null}
                 {job?.error ? <p className="error-line" role="alert">{job.error}</p> : null}
