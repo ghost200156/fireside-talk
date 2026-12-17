@@ -281,6 +281,7 @@ export async function synthesizeDialogue(options: {
       sampleRate,
       pause: turn.pause,
       barge: turn.barge,
+      speaker: turn.speaker,
     });
     kept.push(turn);
   }

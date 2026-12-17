@@ -5,6 +5,7 @@ export type Clip = {
   sampleRate: number;
   pause: Pause;
   barge: boolean;
+  speaker?: string;
 };
 
 export type MixResult = {
@@ -15,11 +16,20 @@ export type MixResult = {
   duration: number;
 };
 
-export function gapSeconds(pause: Pause, index: number): number {
+/** turnChange: 1 when the next line is a different speaker, -1 when the same speaker goes on, 0 when unknown. */
+export function gapSeconds(pause: Pause, index: number, turnChange = 0): number {
   const jitter = ((index * 37) % 11) * 0.016;
-  if (pause === "tight") return 0.05 + jitter * 0.4;
-  if (pause === "think") return 0.34 + jitter;
-  return 0.14 + jitter * 0.75;
+  const base = pause === "tight" ? 0.05 + jitter * 0.4 : pause === "think" ? 0.34 + jitter : 0.14 + jitter * 0.75;
+  if (turnChange > 0) return base + 0.07;
+  if (turnChange < 0) return Math.max(0.04, base - 0.05);
+  return base;
+}
+
+function turnChangeAt(clips: Clip[], index: number): number {
+  const here = clips[index]?.speaker;
+  const next = clips[index + 1]?.speaker;
+  if (!here || !next) return 0;
+  return here === next ? -1 : 1;
 }
 
 export function levelClip(samples: Float32Array, target = 0.09): Float32Array {
@@ -62,7 +72,7 @@ export function mixDialogue(clips: Clip[]): MixResult {
     placed.push({ start, clip: samples });
     const end = start + samples.length;
     spans.push({ start: start / sampleRate, end: end / sampleRate });
-    const gap = Math.floor(sampleRate * gapSeconds(clip.pause, index));
+    const gap = Math.floor(sampleRate * gapSeconds(clip.pause, index, turnChangeAt(clips, index)));
     cursor = end + gap;
   });
   const total = Math.max(cursor + Math.floor(sampleRate * 0.35), 1);
