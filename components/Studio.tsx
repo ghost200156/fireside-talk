@@ -999,6 +999,23 @@ export default function Studio() {
             <p className={localError ? "hint bad" : "hint"} role={localError ? "alert" : "status"} aria-live={localError ? "assertive" : "polite"}>
               {localError || hint || (emptyDesk ? <>先贴一篇文章，或取一个链接。<br />四十个字以上才能开谈。</> : "")}
             </p>
+            {emptyDesk ? (
+              <ul className="primers" aria-label="没有文章时，可以先试一篇">
+                {SAMPLES.map((sample, index) => {
+                  const english = !/[\u4e00-\u9fff]/.test(sample.text.slice(0, 200));
+                  const size = english ? `${sample.text.split(/\s+/).filter(Boolean).length} 词` : `${sample.text.replace(/\s/g, "").length} 字`;
+                  return (
+                    <li key={sample.id} style={{ ["--i" as string]: index }}>
+                      <button type="button" className="primer" onClick={() => { setArticle(sample.text); setSourceTitle(""); setLocalError(""); }} disabled={running}>
+                        <span className="primer-title">{sample.label}</span>
+                        <span className="primer-line">{sample.text.replace(/\s+/g, english ? " " : "").slice(0, english ? 64 : 34)}…</span>
+                        <span className="primer-meta">{english ? "英文" : "中文"} · {size}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
             {sourceTitle ? (
               <div className="fetched">
                 <p className="choice-label">取回的标题</p>
@@ -1197,7 +1214,7 @@ export default function Studio() {
             ) : null}
             <div className="sheet-foot">
               <div className="quiet">
-                {SAMPLES.map((sample) => (
+                {emptyDesk ? null : SAMPLES.map((sample) => (
                   <button key={sample.id} type="button" onClick={() => { setArticle(sample.text); setSourceTitle(""); }} disabled={running}>
                     {sample.label}
                   </button>
@@ -1493,6 +1510,13 @@ export default function Studio() {
               <div className="idle">
                 <p className="idle-kicker">{running ? "还在写" : "空着的位子"}</p>
                 <p>{running ? "稿子还在写。写好了，他们才开口。" : "还没有人开口。把文章放在左边，他们就围着它坐下。"}</p>
+                {running ? null : (
+                  <ol className="howto">
+                    <li style={{ ["--i" as string]: 0 }}><b>一</b><span>放一篇文章：贴进来、取一个链接，或者先试左边的一篇。</span></li>
+                    <li style={{ ["--i" as string]: 1 }}><b>二</b><span>定几个人、谈多久、怎么谈。名字、脾气和声音都能改。</span></li>
+                    <li style={{ ["--i" as string]: 2 }}><b>三</b><span>先看稿，改顺了，再让他们开口。都在这台电脑上跑，不收费。</span></li>
+                  </ol>
+                )}
               </div>
             )}
             {draft ? (

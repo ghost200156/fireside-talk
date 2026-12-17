@@ -1002,6 +1002,98 @@ html[data-theme="day"] .lede { color: #4e4036; }
   .footer { display: flex; flex-direction: column; }
 }
 
+.primers {
+  list-style: none;
+  margin: 4px 0 14px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.primers li {
+  animation: settle 520ms var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 70ms + 80ms);
+}
+
+.primer {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  padding: 12px 12px 10px;
+  background: rgba(255, 252, 244, 0.55);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--ink);
+  transition: transform 220ms var(--ease), border-color 220ms var(--ease), background-color 220ms var(--ease);
+}
+
+.primer:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: rgba(196, 69, 46, 0.5);
+  background: rgba(255, 252, 244, 0.85);
+}
+
+.primer:active:not(:disabled) { transform: translateY(0); }
+
+.primer-title { font-family: var(--serif); font-size: 16px; line-height: 1.3; }
+
+.primer-line {
+  color: #5d5045;
+  font-size: 12.5px;
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.primer-meta { margin-top: auto; color: var(--cinnabar); font-size: 11px; letter-spacing: 0.12em; }
+
+.howto {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  max-width: 34em;
+}
+
+.howto li {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 10px;
+  align-items: baseline;
+  color: #cbbfb0;
+  font-size: 14px;
+  animation: settle 600ms var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 110ms + 160ms);
+}
+
+.howto b {
+  font-family: var(--serif);
+  font-weight: 400;
+  color: var(--amber);
+  font-size: 15px;
+  text-align: center;
+  border-bottom: 1px solid rgba(228, 161, 90, 0.35);
+  padding-bottom: 2px;
+}
+
+@keyframes settle {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 560px) {
+  .primers { grid-template-columns: 1fr; gap: 8px; }
+  .primer { padding: 10px 12px; }
+  .primer-line { -webkit-line-clamp: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation: none !important;
